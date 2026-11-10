@@ -1,3 +1,7 @@
+use rand::seq::SliceRandom;
+use rand::SeedableRng;
+use rand_xoshiro::Xoshiro128PlusPlus;
+
 type RngAlgorithm = Xoshiro128PlusPlus;
 
 /// `BagRandomizer<T>` creates a bag randomizer of items of type T. This can
