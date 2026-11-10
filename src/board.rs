@@ -1,6 +1,6 @@
 const WIDTH: usize = 10;
 const HEIGHT: usize = 20;
-
+#[derive(Clone, Debug)]
 pub struct Board {
     grid: [[bool; WIDTH]; HEIGHT + 2], 
 
@@ -10,10 +10,9 @@ pub type Cell = (i32, i32);
 pub type Cells = [Cell; 4]; 
 
 fn absolute_cells(pos: (i32, i32), offsets: &[[i32;2]; 4]) -> Cells {
-    offsets.map(|[x, y]| [x + pos.0, y+pos.1])
+    offsets.map(|[x, y]| (x + pos.0, y+pos.1))
 }
 
-#[derive(Clone, Debug)]
 impl Board {
     pub fn new() -> Self {
         Board{grid:[[false; WIDTH]; HEIGHT + 2]}
@@ -21,7 +20,7 @@ impl Board {
 
     // returns true if collision
     pub fn collision(&self, cells: Cells) -> bool {
-        for &(x, y) in cells {
+        for (x, y) in cells {
             if x < 0 || x >= WIDTH as i32 || y < 0 {
                 return true;
             }
@@ -36,11 +35,11 @@ impl Board {
     }
 
     pub fn line_clear(&mut self) -> usize {
-        let mut kept: Vec<[bool; WIDTH]> = self.cells.iter().filter(|row| !row.iter().all(|&c| c)).copied().collect();
+        let mut kept: Vec<[bool; WIDTH]> = self.grid.iter().filter(|row| !row.iter().all(|&c| c)).copied().collect();
         let cleared = HEIGHT + 2 - kept.len();
         kept.resize(HEIGHT + 2, [false; WIDTH]);
         for (i, row) in kept.into_iter().enumerate() {
-            self.cells[i] = row;
+            self.grid[i] = row;
         }
         cleared
     }
