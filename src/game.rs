@@ -126,7 +126,7 @@ impl Game {
 
             // top out check
             for (x, y) in self.curr.cells(self.curr_pos, self.curr_rot, &self.res) {
-                if y > self.res.config.height as i32 {
+                if y >= self.res.config.height as i32 {
                     self.topped = true; 
                 }
             }
