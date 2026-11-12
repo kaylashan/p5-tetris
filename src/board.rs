@@ -50,7 +50,7 @@ impl Board {
         }
     }
 
-    pub fn serialize(&self, cells: &Cells) -> String {
+    pub fn serialize(&self, cells: &[(i32, i32)]) -> String {
         let mut result = String::new(); 
         for y in (0..(HEIGHT + 2)).rev() { // starts from top
             for x in 0..(WIDTH) {

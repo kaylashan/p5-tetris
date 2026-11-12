@@ -4,11 +4,11 @@ use serde::Deserialize;
 
 
 pub struct Config {
-    width: usize,   
-    height: usize,
-    gravity: u32,
-    gravity_decrease: u32,
-    lock_delay: u32,
-    random_seed: [u8; 16]
+    pub width: usize,   
+    pub height: usize,
+    pub gravity: u32,
+    pub gravity_decrease: u32,
+    pub lock_delay: u32,
+    pub random_seed: [u8; 16]
 }
 
