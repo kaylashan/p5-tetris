@@ -363,3 +363,57 @@ pub trait MultiPlayerBot {
         p2_garbage: &[GarbageLine],
     ) -> TetrisAction;
 }
+
+pub struct BadBot;
+
+impl MultiPlayerBot for BadBot {
+    fn new() -> Self {
+        BadBot
+    }
+
+    // hard-drops in place every frame
+    fn get_move(&mut self, _p1_state: &BoardState, _p1_garbage: &[GarbageLine], _p2_state: &BoardState, _p2_garbage: &[GarbageLine],) -> TetrisAction {
+        TetrisAction::H
+    }
+}
+
+pub struct GoodBot {
+    inner: MyBot,
+    last_board: Option<[u16; 20]>,
+}
+
+fn board_bits(b: &[[CellState; 10]; 20]) -> [u16; 20] {
+    let mut rows = [0u16; 20];
+    for y in 0..20 {
+        for x in 0..10 {
+            if matches!(b[y][x], CellState::Filled) {
+                rows[y] |= 1 << x;
+            }
+        }
+    }
+    rows
+}
+
+impl MultiPlayerBot for GoodBot {
+    fn new() -> Self {
+        GoodBot { inner: MyBot::new(), last_board: None }
+    }
+
+    fn get_move(
+        &mut self,
+        p1_state: &BoardState,   // the harness always passes "me" as p1
+        _p1_garbage: &[GarbageLine],
+        _p2_state: &BoardState,
+        _p2_garbage: &[GarbageLine],
+    ) -> TetrisAction {
+        // The board only changes mid-plan when garbage lands (our own lock
+        // empties the plan). A cached plan is stale after that, so drop it.
+        let bits = board_bits(&p1_state.board);
+        if self.last_board.map_or(false, |b| b != bits) {
+            self.inner.plan.clear();
+        }
+        self.last_board = Some(bits);
+
+        self.inner.get_move(p1_state)
+    }
+}

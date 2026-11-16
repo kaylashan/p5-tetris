@@ -1,6 +1,6 @@
-use p5_tetris::bot::{BoardState, Bot, CellState, TetrominoType};
+use p5_tetris::bot::{BoardState, CellState, TetrominoType, SinglePlayerBot, MultiPlayerBot, MyBot, GoodBot, BadBot};
 
-pub type MySinglePlayerBot = MyBot::new(); 
+pub type MySinglePlayerBot = MyBot; 
 #[test]
 fn create_bot_and_get_any_action_test() {
     let mut bot = MySinglePlayerBot::new();
@@ -13,9 +13,7 @@ fn create_bot_and_get_any_action_test() {
     });
 }
 
-use p5_tetris::bot::MultiPlayerBot;
-
-pub type MyMultiPlayerBot = /* TODO: Replace this comment with your bot! */;
+pub type MyMultiPlayerBot = GoodBot;
 
 #[test]
 fn create_mut_bot_and_get_any_action_test() {

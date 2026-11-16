@@ -7,6 +7,7 @@ mod randomizer;
 mod resources;
 mod tetromino;
 mod versus; 
+mod harness; 
 use clap::Parser;
 use game::Game;
 use resources::Resources;
@@ -23,16 +24,32 @@ struct Args {
 
     #[arg(long)]
     simulate_inputs_multi_player: Vec<PathBuf>,
-}
 
+    #[arg(long)]
+    list_bots: bool,
+
+    #[arg(long, num_args = 4, value_names = ["BOT1", "TRACE1", "BOT2", "TRACE2"])]
+    trace_bot_run: Option<Vec<String>>,
+}
 fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let args = Args::parse();
     //let res = Resources::load(&args.resources)?;
+
+    if args.list_bots {
+        for name in harness::BOT_NAMES {
+            println!("{name}");
+        }
+        return Ok(());
+    }
+
     let res_dir = args.resources.ok_or("--resources is required")?;
     let res = Resources::load(&res_dir)?;
 
-    if let Some(path) = &args.simulate_inputs_single_player {
+    if let Some(a) = &args.trace_bot_run {
+        let board = harness::trace_bot_run(&res, &a[0], Path::new(&a[1]), &a[2], Path::new(&a[3]))?;
+        print!("{board}");
+    } else if let Some(path) = &args.simulate_inputs_single_player {
         let text = std::fs::read_to_string(path)?;
         let actions = input::parse(&text)?;
 

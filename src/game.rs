@@ -25,6 +25,7 @@ pub struct Game {
     topped: bool, 
     res: Resources, 
     lines_cleared: usize,
+    last_locked: bool,
 }
 
 
@@ -86,6 +87,7 @@ impl Game {
             topped: false,
             res,
             lines_cleared: 0,
+            last_locked: false, 
         }
     }
     pub fn is_topped_out(&self) -> bool {
@@ -120,6 +122,7 @@ impl Game {
     } */
     pub fn step(&mut self, action: Action) -> usize {
         // check here?
+        self.last_locked = false; 
         if self.topped {
             return 0;
         }
@@ -255,6 +258,7 @@ impl Game {
         }*/
     }
     fn lock_piece(&mut self) -> usize {
+        self.last_locked = true; 
         let cells = piece_cells(&self.res, self.curr, self.piece);
         self.board.lock(&cells);
 
@@ -314,5 +318,8 @@ impl Game {
         if self.board.add_garbage(rows, hole) {
             self.topped = true;
         }
+    }
+    pub fn locked_last_step(&self) -> bool {
+        self.last_locked
     }
 }
