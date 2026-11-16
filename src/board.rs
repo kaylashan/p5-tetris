@@ -131,8 +131,22 @@ impl Board {
             bumpiness: h.windows(2).map(|w| (w[0] - w[1]).abs()).sum(), // summing diff between each column to get variation 
         }
     }
-    
+
     pub fn get_cell(&self, x: usize, y: usize) -> bool {
         self.grid[y][x]
+    }
+
+    pub fn add_garbage(&mut self, rows: usize, hole: usize) -> bool {
+        let topped = rows > HEIGHT || self.grid[HEIGHT.saturating_sub(rows)..].iter().any(|r| r.iter().any(|&c| c));
+        for y in (0..HEIGHT + 2).rev() {
+            self.grid[y] = if y >= rows {
+                self.grid[y - rows]
+            } else {
+                let mut r = [true; WIDTH];
+                r[hole] = false;
+                r
+            };
+        }
+        topped
     }
 }

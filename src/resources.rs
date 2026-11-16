@@ -4,13 +4,13 @@ use serde::{Deserialize, de::DeserializeOwned};
 use std::collections::HashMap;
 use std::{fs, path::Path};
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Clone)]
 pub struct TetrominoDef {
     pub states: [[[i32; 2]; 4]; 4],
     pub wall_kick: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Clone)]
 pub struct WallKicks {
     pub o: Vec<[i32; 2]>,
     pub r: Vec<[i32; 2]>,
@@ -18,6 +18,7 @@ pub struct WallKicks {
     pub l: Vec<[i32; 2]>,
 }
 
+#[derive(Clone)]
 pub struct Resources {
     pub config: Config,
     pub tetrominoes: HashMap<String, TetrominoDef>,

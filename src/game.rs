@@ -65,7 +65,6 @@ pub fn hard_drop(res: &Resources, board: &Board, t: Tetromino, mut s: PieceState
     s
 }
 
-
 impl Game {
     pub fn new(res:Resources) -> Self {
         let rando = BagRandomizer::from_parts(Tetromino::ALL.into_iter(), res.config.random_seed); 
@@ -119,10 +118,10 @@ impl Game {
         }
         return false; // move failed
     } */
-    pub fn step(&mut self, action: Action) {
+    pub fn step(&mut self, action: Action) -> usize {
         // check here?
         if self.topped {
-            return;
+            return 0;
         }
         // current piece (first piece?)
         //let mut item = *self.rando.cur(); // initial piece
@@ -210,7 +209,9 @@ impl Game {
         }
 
         if locked {
-            self.lock_piece();
+            return self.lock_piece();
+        } else {
+            return 0; 
         }
         /*
         if (!self.board.collision(self.curr.cells(self.curr_pos, self.curr_rot, &self.res).map(|(x, y)| (x, y-1)))) { 
@@ -253,22 +254,26 @@ impl Game {
             
         }*/
     }
-    fn lock_piece(&mut self) {
+    fn lock_piece(&mut self) -> usize {
         let cells = piece_cells(&self.res, self.curr, self.piece);
         self.board.lock(&cells);
 
         if cells.iter().any(|&(_, y)| y >= self.res.config.height as i32) {
             self.topped = true;
-            return;
+            return 0;
         }
 
         //let _lines = self.board.line_clear(); 
-        self.lines_cleared += self.board.line_clear();
+        //self.lines_cleared += self.board.line_clear();
+        let n = self.board.line_clear();
+        self.lines_cleared += n;
 
+        //spawning 
         self.rando.next();
         self.curr = *self.rando.cur();
         self.piece = spawn_state(&self.res);
         self.frames = 0;
+        return n; 
     }
 
     pub fn serialize(&self) -> String {
@@ -298,11 +303,16 @@ impl Game {
         }
 
         BoardState {
-        tetromino_row: self.piece.pos.1 as usize,   
-        tetromino_col: self.piece.pos.0 as usize,   
-        tetromino_rotation: self.piece.rot.index(), 
-        tetromino: self.curr.into(),
-        board: grid,
+            tetromino_row: self.piece.pos.1 as usize,   
+            tetromino_col: self.piece.pos.0 as usize,   
+            tetromino_rotation: self.piece.rot.index(), 
+            tetromino: self.curr.into(),
+            board: grid,
+        }
     }
+    pub fn apply_garbage(&mut self, rows: usize, hole: usize) {
+        if self.board.add_garbage(rows, hole) {
+            self.topped = true;
+        }
     }
 }
