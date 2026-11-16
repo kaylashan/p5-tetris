@@ -1,0 +1,345 @@
+use std::collections::{HashSet, VecDeque};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TetrominoType {
+    I,
+    J,
+    L,
+    O,
+    S,
+    Z,
+    T,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TetrisAction {
+    C,
+    W,
+    L,
+    R,
+    D,
+    H,
+    E,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum CellState {
+    Filled,
+    Empty,
+}
+
+pub struct BoardState {
+    pub tetromino_row: usize,
+    pub tetromino_col: usize,
+    pub tetromino_rotation: usize,
+    pub tetromino: TetrominoType,
+    pub board: [[CellState; 10]; 20],
+}
+
+pub trait SinglePlayerBot {
+    fn new() -> Self;
+    fn get_move(&mut self, state: &BoardState) -> TetrisAction;
+}
+
+// (x, y, rotation)
+type Pos = (i32, i32, usize);
+
+pub struct MyBot {
+    plan: VecDeque<TetrisAction>,
+}
+
+impl MyBot {
+    // from tetrominoes.json
+    fn shape(t: TetrominoType, r: usize) -> [(i32, i32); 4] {
+        use TetrominoType::*;
+
+        let states: [[(i32, i32); 4]; 4] = match t {
+            I => [
+                [(-1, 0), (0, 0), (1, 0), (2, 0)],
+                [(0, 1), (0, 0), (0, -1), (0, -2)],
+                [(-2, 0), (-1, 0), (0, 0), (1, 0)],
+                [(0, 2), (0, 1), (0, 0), (0, -1)],
+            ],
+            J => [
+                [(-1, 1), (-1, 0), (0, 0), (1, 0)],
+                [(0, 1), (1, 1), (0, 0), (0, -1)],
+                [(-1, 0), (0, 0), (1, 0), (1, -1)],
+                [(0, 1), (0, 0), (0, -1), (-1, -1)],
+            ],
+            L => [
+                [(-1, 0), (0, 0), (1, 0), (1, 1)],
+                [(0, 1), (0, 0), (0, -1), (1, -1)],
+                [(-1, 0), (0, 0), (1, 0), (-1, -1)],
+                [(-1, 1), (0, 1), (0, 0), (0, -1)],
+            ],
+            O => [
+                [(0, 1), (1, 1), (0, 0), (1, 0)],
+                [(0, 0), (1, 0), (0, -1), (1, -1)],
+                [(-1, 0), (0, 0), (-1, -1), (0, -1)],
+                [(-1, 1), (0, 1), (-1, 0), (0, 0)],
+            ],
+            S => [
+                [(0, 1), (1, 1), (-1, 0), (0, 0)],
+                [(0, 1), (0, 0), (1, 0), (1, -1)],
+                [(0, 0), (1, 0), (-1, -1), (0, -1)],
+                [(-1, 1), (-1, 0), (0, 0), (0, -1)],
+            ],
+            Z => [
+                [(-1, 1), (0, 1), (0, 0), (1, 0)],
+                [(1, 1), (0, 0), (1, 0), (0, -1)],
+                [(-1, 0), (0, 0), (0, -1), (1, -1)],
+                [(0, 1), (-1, 0), (0, 0), (-1, -1)],
+            ],
+            T => [
+                [(0, 0), (0, 1), (-1, 0), (1, 0)],
+                [(0, 0), (0, 1), (1, 0), (0, -1)],
+                [(-1, 0), (0, 0), (0, -1), (1, 0)],
+                [(-1, 0), (0, 0), (0, 1), (0, -1)],
+            ],
+        };
+
+        states[r % 4]
+    }
+
+    // Match the board's collision rules for visible rows
+    fn valid(board: &[[CellState; 10]; 20], t: TetrominoType, (x, y, r): Pos) -> bool {
+        Self::shape(t, r).iter().all(|&(dx, dy)| {
+            let cx = x + dx;
+            let cy = y + dy;
+
+            cx >= 0
+                && cx < 10
+                && cy >= 0
+                && (cy >= 20 || matches!(board[cy as usize][cx as usize], CellState::Empty))
+        })
+    }
+
+    // Simulate the wall-kick tables from wall_kicks.json
+    fn rotate(
+        board: &[[CellState; 10]; 20],
+        t: TetrominoType,
+        pos: Pos,
+        clockwise: bool,
+    ) -> Option<Pos> {
+        let new_rot = if clockwise {
+            (pos.2 + 1) % 4
+        } else {
+            (pos.2 + 3) % 4
+        };
+
+        let normal: [[(i32, i32); 5]; 4] = [
+            [(0, 0), (0, 0), (0, 0), (0, 0), (0, 0)],
+            [(0, 0), (1, 0), (1, -1), (0, 2), (1, 2)],
+            [(0, 0), (0, 0), (0, 0), (0, 0), (0, 0)],
+            [(0, 0), (-1, 0), (-1, -1), (0, 2), (-1, 2)],
+        ];
+
+        let i_kicks: [[(i32, i32); 5]; 4] = [
+            [(0, 0), (-1, 0), (2, 0), (-1, 0), (2, 0)],
+            [(-1, 0), (0, 0), (0, 0), (0, 1), (0, -2)],
+            [(-1, 1), (1, 1), (-2, 1), (1, 0), (-2, 0)],
+            [(0, 1), (0, 1), (0, 1), (0, -1), (0, 2)],
+        ];
+
+        let o_kicks: [[(i32, i32); 1]; 4] = [[(0, 0)], [(0, -1)], [(-1, -1)], [(-1, 0)]];
+
+        if t == TetrominoType::O {
+            let from = o_kicks[pos.2][0];
+            let to = o_kicks[new_rot][0];
+
+            let next = (pos.0 + from.0 - to.0, pos.1 + from.1 - to.1, new_rot);
+
+            return Self::valid(board, t, next).then_some(next);
+        }
+
+        let table = if t == TetrominoType::I {
+            &i_kicks
+        } else {
+            &normal
+        };
+
+        for i in 0..5 {
+            let from = table[pos.2][i];
+            let to = table[new_rot][i];
+
+            let next = (pos.0 + from.0 - to.0, pos.1 + from.1 - to.1, new_rot);
+
+            if Self::valid(board, t, next) {
+                return Some(next);
+            }
+        }
+
+        None
+    }
+
+    // Lower scores are better
+    fn score(board: &[[bool; 10]; 20], lines: usize) -> f64 {
+        let mut heights = [0usize; 10];
+        let mut holes = 0usize;
+
+        for x in 0..10 {
+            let mut seen = false;
+
+            for y in (0..20).rev() {
+                if board[y][x] {
+                    if !seen {
+                        heights[x] = y + 1;
+                        seen = true;
+                    }
+                } else if seen {
+                    holes += 1;
+                }
+            }
+        }
+
+        let height: usize = heights.iter().sum();
+
+        let bump: usize = heights.windows(2).map(|w| w[0].abs_diff(w[1])).sum();
+
+        0.5 * height as f64 + 0.35 * bump as f64 + 8.0 * holes as f64 - 10.0 * lines as f64
+    }
+
+    // Simulate locking a piece, clearing rows, and scoring
+    fn evaluate(state: &BoardState, pos: Pos) -> Option<f64> {
+        let mut board = [[false; 10]; 20];
+
+        for y in 0..20 {
+            for x in 0..10 {
+                board[y][x] = matches!(state.board[y][x], CellState::Filled);
+            }
+        }
+
+        for (dx, dy) in Self::shape(state.tetromino, pos.2) {
+            let x = pos.0 + dx;
+            let y = pos.1 + dy;
+
+            if !(0..10).contains(&x) || !(0..20).contains(&y) {
+                return None;
+            }
+
+            board[y as usize][x as usize] = true;
+        }
+
+        let mut kept: Vec<[bool; 10]> = board
+            .iter()
+            .filter(|row| !row.iter().all(|&c| c))
+            .copied()
+            .collect();
+
+        let lines = 20 - kept.len();
+
+        kept.resize(20, [false; 10]);
+
+        for (y, row) in kept.into_iter().enumerate() {
+            board[y] = row;
+        }
+
+        Some(Self::score(&board, lines))
+    }
+
+    // Breadth-first search over reachable piece positions
+    fn search(&mut self, state: &BoardState) {
+        self.plan.clear();
+
+        let start: Pos = (
+            state.tetromino_col as i32,
+            state.tetromino_row as i32,
+            state.tetromino_rotation % 4,
+        );
+
+        let mut queue = VecDeque::new();
+        let mut visited = HashSet::new();
+
+        queue.push_back((start, Vec::<TetrisAction>::new()));
+        visited.insert(start);
+
+        let mut best_score = f64::INFINITY;
+        let mut best_plan = vec![TetrisAction::H];
+
+        while let Some((pos, path)) = queue.pop_front() {
+            // Predict landing after a hard drop.
+            let mut landing = pos;
+
+            while Self::valid(
+                &state.board,
+                state.tetromino,
+                (landing.0, landing.1 - 1, landing.2),
+            ) {
+                landing.1 -= 1;
+            }
+
+            if let Some(score) = Self::evaluate(state, landing) {
+                if score < best_score {
+                    best_score = score;
+                    best_plan = path.clone();
+                    best_plan.push(TetrisAction::H);
+                }
+            }
+
+            // Explore left, right, clockwise, counterclockwise
+            let moves = [
+                (TetrisAction::L, Some((pos.0 - 1, pos.1, pos.2))),
+                (TetrisAction::R, Some((pos.0 + 1, pos.1, pos.2))),
+                (
+                    TetrisAction::C,
+                    Self::rotate(&state.board, state.tetromino, pos, true),
+                ),
+                (
+                    TetrisAction::W,
+                    Self::rotate(&state.board, state.tetromino, pos, false),
+                ),
+            ];
+
+            for (action, next) in moves {
+                if let Some(next) = next {
+                    if Self::valid(&state.board, state.tetromino, next) && visited.insert(next) {
+                        let mut next_path = path.clone();
+                        next_path.push(action);
+                        queue.push_back((next, next_path));
+                    }
+                }
+            }
+        }
+
+        if best_score == f64::INFINITY {
+            eprintln!(
+                "WARNING: No valid placement found for {:?}",
+                state.tetromino
+            );
+        }
+
+        self.plan = best_plan.into();
+    }
+}
+
+impl SinglePlayerBot for MyBot {
+    fn new() -> Self {
+        Self {
+            plan: VecDeque::new(),
+        }
+    }
+
+    fn get_move(&mut self, state: &BoardState) -> TetrisAction {
+        if self.plan.is_empty() {
+            self.search(state);
+        }
+
+        self.plan.pop_front().unwrap_or(TetrisAction::H)
+    }
+}
+
+impl From<TetrisAction> for crate::input::Action {
+    fn from(action: TetrisAction) -> Self {
+        use crate::input::Action;
+
+        match action {
+            TetrisAction::C => Action::C,
+            TetrisAction::W => Action::W,
+            TetrisAction::L => Action::L,
+            TetrisAction::R => Action::R,
+            TetrisAction::D => Action::D,
+            TetrisAction::H => Action::H,
+            TetrisAction::E => Action::E,
+        }
+    }
+}

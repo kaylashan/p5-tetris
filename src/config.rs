@@ -2,13 +2,11 @@ use serde::Deserialize;
 
 #[derive(Deserialize, Debug)]
 
-
 pub struct Config {
-    pub width: usize,   
+    pub width: usize,
     pub height: usize,
     pub gravity: u32,
     pub gravity_decrease: u32,
     pub lock_delay: u32,
-    pub random_seed: [u8; 16]
+    pub random_seed: [u8; 16],
 }
-
