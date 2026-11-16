@@ -1,5 +1,7 @@
-const WIDTH: usize = 10;
-const HEIGHT: usize = 20;
+use crate::bot::{BoardState, CellState};
+
+pub const WIDTH: usize = 10;
+pub const HEIGHT: usize = 20;
 #[derive(Clone, Debug)]
 pub struct Board {
     grid: [[bool; WIDTH]; HEIGHT + 2], 
@@ -11,6 +13,13 @@ pub type Cells = [Cell; 4];
 
 fn absolute_cells(pos: (i32, i32), offsets: &[[i32;2]; 4]) -> Cells {
     offsets.map(|[x, y]| (x + pos.0, y+pos.1))
+}
+
+pub struct Features {
+    pub total_height: i32,
+    pub max_height: i32,
+    pub holes: i32,
+    pub bumpiness: i32,
 }
 
 impl Board {
@@ -68,4 +77,52 @@ impl Board {
         }
         result
     }
+
+    // BOT FUNCTIONS 
+    pub fn from_board_state(bs: &BoardState) -> Self {
+        let mut b = Board::new();
+        for y in 0..HEIGHT {
+            for x in 0..WIDTH {
+                b.grid[y][x] = matches!(bs.board[y][x], CellState::Filled);
+            }
+        }
+        b
+    }
+    // height of each column
+    pub fn column_heights(&self) -> [i32; WIDTH] {
+        let mut h = [0i32; WIDTH];
+        for x in 0..WIDTH {
+            for y in (0..HEIGHT + 2).rev() {
+                if self.grid[y][x] {
+                    h[x] = y as i32 + 1;
+                    break;
+                }
+            }
+        }
+        h
+    }
+
+    pub fn holes(&self) -> i32 {
+        let h = self.column_heights();
+        let mut holes = 0;
+        for x in 0..WIDTH {
+            for y in 0..h[x] as usize {
+                if !self.grid[y][x] { // empty space 
+                    holes += 1;
+                }
+            }
+        }
+        holes
+    }
+
+    pub fn features(&self) -> Features {
+        let h = self.column_heights();
+        Features {
+            total_height: h.iter().sum(),
+            max_height: *h.iter().max().unwrap(),
+            holes: self.holes(),
+            bumpiness: h.windows(2).map(|w| (w[0] - w[1]).abs()).sum(), // summing diff between each column to get variation 
+        }
+    }
+    
 }

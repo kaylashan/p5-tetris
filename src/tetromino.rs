@@ -12,7 +12,7 @@ pub enum Tetromino {
     I, 
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Rotation {
     Zero,
     R, 

@@ -1,11 +1,9 @@
-mod board;
-mod config;
-mod resources;
-mod input; mod game; mod tetromino; mod randomizer;
-use game::Game;
+
+use p5_tetris::game::Game;
 use std::path::{Path, PathBuf};
 use clap::Parser; 
-use resources::Resources;    
+use p5_tetris::resources::Resources;    
+use p5_tetris::input; 
 
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
