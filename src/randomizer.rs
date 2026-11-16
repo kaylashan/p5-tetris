@@ -1,5 +1,5 @@
-use rand::seq::SliceRandom;
 use rand::SeedableRng;
+use rand::seq::SliceRandom;
 use rand_xoshiro::Xoshiro128PlusPlus;
 
 type RngAlgorithm = Xoshiro128PlusPlus;
