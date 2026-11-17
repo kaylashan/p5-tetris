@@ -401,13 +401,11 @@ impl MultiPlayerBot for GoodBot {
 
     fn get_move(
         &mut self,
-        p1_state: &BoardState,   // the harness always passes "me" as p1
+        p1_state: &BoardState,
         _p1_garbage: &[GarbageLine],
         _p2_state: &BoardState,
         _p2_garbage: &[GarbageLine],
     ) -> TetrisAction {
-        // The board only changes mid-plan when garbage lands (our own lock
-        // empties the plan). A cached plan is stale after that, so drop it.
         let bits = board_bits(&p1_state.board);
         if self.last_board.map_or(false, |b| b != bits) {
             self.inner.plan.clear();
