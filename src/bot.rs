@@ -37,8 +37,17 @@ pub struct BoardState {
 }
 
 pub trait SinglePlayerBot {
-    fn new() -> Self;
-    fn get_move(&mut self, state: &BoardState) -> TetrisAction;
+    /// Create a new bot given the path to the resources dir.
+    fn new(config: &Path) -> Self;
+
+    /// Gets an action to perform based on the board state. This should be called
+    /// every frame.
+    fn get_move(&self) -> TetrisAction;
+
+    /// Updates the current bot state assuming the player plays a given action.
+    /// If the bot is playing, this will likely be the result of
+    /// `bot.get_move()`.
+    fn update_with(&mut self, action: TetrisAction);
 }
 
 // (x, y, rotation)
@@ -350,18 +359,17 @@ pub struct GarbageLine {
 }
 
 pub trait MultiPlayerBot {
-    /// Create a new bot.
-    fn new() -> Self;
+    /// Create a new bot given the path to the resources dir.
+    fn new(config: &Path) -> Self;
 
     /// Gets an action to perform based on the board state. This should be called
     /// every frame.
-    fn get_move(
-        &mut self,
-        p1_state: &BoardState,
-        p1_garbage: &[GarbageLine],
-        p2_state: &BoardState,
-        p2_garbage: &[GarbageLine],
-    ) -> TetrisAction;
+    fn get_move(&self) -> TetrisAction;
+
+    /// Updates the current bot state assuming the player plays a given action.
+    /// `p_actions[i]` is the action taken by player `i`. This should be called
+    /// every frame.
+    fn update_with(&mut self, p_actions: &[TetrisAction]);
 }
 
 pub struct BadBot;
