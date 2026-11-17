@@ -125,7 +125,6 @@ mod tests {
         simulate_multi(res, &[p1, p2])
     }
 
-    /// The spec's sanity check: replaying the traces reproduces the final boards.
     #[test]
     fn replay_matches_harness_with_trivial_bots() {
         let res = res();
@@ -134,7 +133,6 @@ mod tests {
         assert_eq!(replay(&res, &r), r.board);
     }
 
-    /// Grading check: good-bot beats bad-bot, and the trace replays identically.
     #[test]
     fn good_bot_beats_bad_bot_and_replays() {
         let res = res();
