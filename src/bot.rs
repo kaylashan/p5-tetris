@@ -375,21 +375,26 @@ pub trait MultiPlayerBot {
 pub struct BadBot;
 
 impl MultiPlayerBot for BadBot {
-    fn new() -> Self {
+    fn new(_config: &Path) -> Self {
         BadBot
     }
 
     // hard-drops in place every frame
-    fn get_move(&mut self, _p1_state: &BoardState, _p1_garbage: &[GarbageLine], _p2_state: &BoardState, _p2_garbage: &[GarbageLine],) -> TetrisAction {
+    fn get_move(&self) -> TetrisAction {
         TetrisAction::H
+    }
+    
+    fn update_with(&mut self, p_actions: &[TetrisAction]) {
+        // doesn't update
     }
 }
 
 pub struct GoodBot {
     inner: MyBot,
-    last_board: Option<[u16; 20]>,
+    //last_board: Option<[u16; 20]>,
 }
 
+/*
 fn board_bits(b: &[[CellState; 10]; 20]) -> [u16; 20] {
     let mut rows = [0u16; 20];
     for y in 0..20 {
@@ -400,26 +405,29 @@ fn board_bits(b: &[[CellState; 10]; 20]) -> [u16; 20] {
         }
     }
     rows
-}
+} */
 
 impl MultiPlayerBot for GoodBot {
-    fn new() -> Self {
-        GoodBot { inner: MyBot::new(), last_board: None }
+    fn new(config: &Path) -> Self {
+        GoodBot { inner: MyBot::new(config), }
     }
 
-    fn get_move(
-        &mut self,
-        p1_state: &BoardState,
-        _p1_garbage: &[GarbageLine],
-        _p2_state: &BoardState,
-        _p2_garbage: &[GarbageLine],
-    ) -> TetrisAction {
+    // FIX 
+    fn get_move(&self) -> TetrisAction {
+        /*
         let bits = board_bits(&p1_state.board);
         if self.last_board.map_or(false, |b| b != bits) {
             self.inner.plan.clear();
         }
         self.last_board = Some(bits);
 
-        self.inner.get_move(p1_state)
+        self.inner.get_move(p1_state) */ 
+        self.inner.get_move() 
+    }
+
+    fn update_with(&mut self, p_actions: &[TetrisAction]) {
+        if let Some(&action) = p_actions.first() {
+            self.inner.update_with(action);
+        }
     }
 }
