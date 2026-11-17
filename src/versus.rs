@@ -19,6 +19,7 @@ pub struct Versus {
     rngs: [Xoshiro128PlusPlus; 2],
     delay: usize, // garbage_queue_time
     width: usize,
+    ticks: usize, // DEBUGGING
 }
 
 // total rows of pending garbage in queue
@@ -49,6 +50,7 @@ impl Versus {
             ],
             delay: res.config.garbage_queue_time as usize,
             width: res.config.width as usize,
+            ticks: 0, 
         }
     }
 
@@ -69,6 +71,9 @@ impl Versus {
         for i in 0..2 {
             cancel_oldest(&mut self.queues[i], s[i].min(g[i]));
         }
+
+        
+
         // add excess onto opponent
         for i in 0..2 {
             if s[i] > g[i] {
@@ -80,17 +85,15 @@ impl Versus {
         }
 
         for i in 0..2 {
-            let q = std::mem::take(&mut self.queues[i]);
-            let (due, rest): (Vec<Garbage>, Vec<Garbage>) =
-                q.into_iter().partition(|b| b.timer == 0);
-            self.queues[i] = rest;
-
-            if self.games[i].is_topped_out() {
-                continue; // no garbage for topped out players
+            if self.games[i].is_topped_out() || !self.games[i].locked_last_step() {
+                continue; // expired garbage waits for the next lock
             }
+            let q = std::mem::take(&mut self.queues[i]);
+            let (due, rest): (Vec<Garbage>, Vec<Garbage>) = q.into_iter().partition(|b| b.timer == 0);
+            self.queues[i] = rest;
             for b in due {
-                let hole = self.rngs[i].next_u32() as usize % self.width; 
-                self.games[i].apply_garbage(b.rows, hole); 
+                let hole = self.rngs[i].next_u32() as usize % self.width;
+                self.games[i].apply_garbage(b.rows, hole);
                 if self.games[i].is_topped_out() {
                     break;
                 }
@@ -102,6 +105,9 @@ impl Versus {
                 b.timer = b.timer.saturating_sub(1);
             }
         }
+
+        // DEBUGGING
+        self.ticks+=1; 
     }
 
     // for the bot harness 
@@ -124,14 +130,11 @@ impl Versus {
     pub fn serialize(&self) -> String {
         let l = self.games[0].serialize();
         let r = self.games[1].serialize();
-        let mut out = String::new();
-        for (a, b) in l.lines().zip(r.lines()) {
-            out.push_str(a);
-            out.push_str("    ");
-            out.push_str(b);
-            out.push('\n');
-        }
-        out
+        l.lines()
+            .zip(r.lines())
+            .map(|(a, b)| format!("{a}    {b}"))
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 }
 
