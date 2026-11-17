@@ -130,11 +130,14 @@ impl Versus {
     pub fn serialize(&self) -> String {
         let l = self.games[0].serialize();
         let r = self.games[1].serialize();
-        l.lines()
-            .zip(r.lines())
-            .map(|(a, b)| format!("{a}    {b}"))
-            .collect::<Vec<_>>()
-            .join("\n")
+        let mut out = String::new();
+        for (a, b) in l.lines().zip(r.lines()) {
+            out.push_str(a);
+            out.push_str("    ");
+            out.push_str(b);
+            out.push('\n');
+        }
+        out
     }
 }
 

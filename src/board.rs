@@ -31,12 +31,13 @@ impl Board {
     // returns true if collision
     pub fn collision(&self, cells: Cells) -> bool {
         for (x, y) in cells {
-            if x < 0 || x >= WIDTH as i32 || y < 0 {
+            if x < 0 || x >= WIDTH as i32 || y < 0 || y >= (HEIGHT + 2) as i32 {
                 return true;
-            }
+            } 
+            /*
             if y >= (HEIGHT + 2) as i32 {
                 continue;
-            }
+            } */
             if self.grid[y as usize][x as usize] {
                 return true;
             }
