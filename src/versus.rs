@@ -1,8 +1,8 @@
-use rand::SeedableRng;
 use rand::Rng; // ??
+use rand::SeedableRng;
 use rand_xoshiro::Xoshiro128PlusPlus;
 
-use crate::bot::{BoardState, GarbageLine}; 
+use crate::bot::{BoardState, GarbageLine};
 use crate::game::Game;
 use crate::input::{Action, parse};
 use crate::resources::Resources;
@@ -50,7 +50,7 @@ impl Versus {
             ],
             delay: res.config.garbage_queue_time as usize,
             width: res.config.width as usize,
-            ticks: 0, 
+            ticks: 0,
         }
     }
 
@@ -58,7 +58,6 @@ impl Versus {
         self.games[0].is_topped_out() || self.games[1].is_topped_out()
     }
 
-    
     pub fn tick(&mut self, actions: [Action; 2]) {
         let [a0, a1] = actions;
         let lines = [self.games[0].step(a0), self.games[1].step(a1)];
@@ -71,8 +70,6 @@ impl Versus {
         for i in 0..2 {
             cancel_oldest(&mut self.queues[i], s[i].min(g[i]));
         }
-
-        
 
         // add excess onto opponent
         for i in 0..2 {
@@ -89,7 +86,8 @@ impl Versus {
                 continue; // expired garbage waits for the next lock
             }
             let q = std::mem::take(&mut self.queues[i]);
-            let (due, rest): (Vec<Garbage>, Vec<Garbage>) = q.into_iter().partition(|b| b.timer == 0);
+            let (due, rest): (Vec<Garbage>, Vec<Garbage>) =
+                q.into_iter().partition(|b| b.timer == 0);
             self.queues[i] = rest;
             for b in due {
                 let hole = self.rngs[i].next_u32() as usize % self.width;
@@ -107,10 +105,10 @@ impl Versus {
         }
 
         // DEBUGGING
-        self.ticks+=1; 
+        self.ticks += 1;
     }
 
-    // for the bot harness 
+    // for the bot harness
 
     pub fn board_states(&self) -> [BoardState; 2] {
         [self.games[0].board_state(), self.games[1].board_state()]
@@ -151,4 +149,3 @@ pub fn simulate_multi(res: &Resources, inputs: &[Vec<Action>; 2]) -> String {
     }
     v.serialize()
 }
-

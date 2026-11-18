@@ -1,6 +1,9 @@
-use p5_tetris::bot::{BoardState, CellState, TetrominoType, SinglePlayerBot, MultiPlayerBot, MyBot, GoodBot, BadBot};
+use p5_tetris::bot::{
+    BadBot, BoardState, CellState, GoodBot, MultiPlayerBot, MyBot, SinglePlayerBot, TetrominoType,
+};
+use std::path::PathBuf;
 
-pub type MySinglePlayerBot = MyBot; 
+pub type MySinglePlayerBot = MyBot;
 #[test]
 fn create_bot_and_get_any_action_test() {
     let config_path: PathBuf = "resources".into();

@@ -1,8 +1,8 @@
 use std::path::Path;
 use std::time::Instant;
 
+use crate::bot::{BadBot, GoodBot};
 use crate::bot::{BoardState, GarbageLine, MultiPlayerBot, TetrisAction};
-use crate::bot::{BadBot, GoodBot}; 
 use crate::input::Action;
 use crate::resources::Resources;
 use crate::versus::Versus;
@@ -10,13 +10,14 @@ use crate::versus::Versus;
 const MAX_FRAMES: usize = 200_000;
 const FRAME_BUDGET_SECS: f64 = 1.0 / 60.0;
 
-pub type BotFn = Box<dyn FnMut(&BoardState, &[GarbageLine], &BoardState, &[GarbageLine]) -> TetrisAction>;
+pub type BotFn =
+    Box<dyn FnMut(&BoardState, &[GarbageLine], &BoardState, &[GarbageLine]) -> TetrisAction>;
 
 pub const BOT_NAMES: [&str; 2] = ["good-bot", "bad-bot"];
 
 fn wrap<B: MultiPlayerBot + 'static>() -> BotFn {
-    let mut bot = B::new();
-    Box::new(move |p1, g1, p2, g2| bot.get_move(p1, g1, p2, g2))
+    let mut bot = B::new(std::path::Path::new("resources"));
+    Box::new(move |_p1, _g1, _p2, _g2| bot.get_move())
 }
 
 pub fn make_bot(name: &str) -> Option<BotFn> {
@@ -58,11 +59,21 @@ pub fn run_match(res: &Resources, mut bots: [BotFn; 2]) -> MatchResult {
         let garbage = [v.garbage_lines(0), v.garbage_lines(1)];
 
         let t = Instant::now();
-        let a0 = (bots[0])(&states[0], garbage[0].as_slice(), &states[1], garbage[1].as_slice());
+        let a0 = (bots[0])(
+            &states[0],
+            garbage[0].as_slice(),
+            &states[1],
+            garbage[1].as_slice(),
+        );
         let d0 = t.elapsed().as_secs_f64();
 
         let t = Instant::now();
-        let a1 = (bots[1])(&states[1], garbage[1].as_slice(), &states[0], garbage[0].as_slice());
+        let a1 = (bots[1])(
+            &states[1],
+            garbage[1].as_slice(),
+            &states[0],
+            garbage[0].as_slice(),
+        );
         let d1 = t.elapsed().as_secs_f64();
 
         max_move_secs = max_move_secs.max(d0).max(d1);
@@ -82,7 +93,13 @@ pub fn run_match(res: &Resources, mut bots: [BotFn; 2]) -> MatchResult {
     }
 }
 
-pub fn trace_bot_run(res: &Resources, bot1: &str, trace1: &Path, bot2: &str, trace2: &Path,) -> Result<String, String> {
+pub fn trace_bot_run(
+    res: &Resources,
+    bot1: &str,
+    trace1: &Path,
+    bot2: &str,
+    trace2: &Path,
+) -> Result<String, String> {
     let b1 = make_bot(bot1).ok_or_else(|| format!("unknown bot: {bot1}"))?;
     let b2 = make_bot(bot2).ok_or_else(|| format!("unknown bot: {bot2}"))?;
 
@@ -91,7 +108,6 @@ pub fn trace_bot_run(res: &Resources, bot1: &str, trace1: &Path, bot2: &str, tra
     std::fs::write(trace1, &r.traces[0]).map_err(|e| format!("{}: {e}", trace1.display()))?;
     std::fs::write(trace2, &r.traces[1]).map_err(|e| format!("{}: {e}", trace2.display()))?;
 
-    
     if r.max_move_secs > FRAME_BUDGET_SECS {
         eprintln!(
             "warning: slowest get_move took {:.1} ms (budget {:.1} ms)",
@@ -136,7 +152,10 @@ mod tests {
     #[test]
     fn good_bot_beats_bad_bot_and_replays() {
         let res = res();
-        let r = run_match(&res, [make_bot("good-bot").unwrap(), make_bot("bad-bot").unwrap()]);
+        let r = run_match(
+            &res,
+            [make_bot("good-bot").unwrap(), make_bot("bad-bot").unwrap()],
+        );
         assert!(!r.topped[0], "good-bot topped out");
         assert!(r.topped[1], "bad-bot never topped out");
         assert_eq!(replay(&res, &r), r.board);
@@ -145,7 +164,10 @@ mod tests {
     #[test]
     fn every_listed_bot_exists() {
         for name in BOT_NAMES {
-            assert!(make_bot(name).is_some(), "{name} is listed but not registered");
+            assert!(
+                make_bot(name).is_some(),
+                "{name} is listed but not registered"
+            );
         }
     }
 }

@@ -11,7 +11,7 @@ fn test_bot_full_game() {
 
     // Create game and bot.
     let mut game = Game::new(resources);
-    let mut bot = MyBot::new();
+    let mut bot = MyBot::new(std::path::Path::new("resources"));
 
     let mut frames = 0usize;
     let max_frames = 100_000;
@@ -19,7 +19,7 @@ fn test_bot_full_game() {
     // Run the game until 40 lines or top-out.
     while !game.is_topped_out() && game.lines_cleared() < 40 && frames < max_frames {
         let state = game.board_state();
-        let action = bot.get_move(&state);
+        let action = bot.get_move();
 
         if frames < 50 {
             println!(
@@ -34,7 +34,7 @@ fn test_bot_full_game() {
         }
 
         game.step(action.into());
-
+        bot.update_with(action);
         frames += 1;
     }
 

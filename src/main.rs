@@ -2,12 +2,12 @@ mod board;
 mod bot;
 mod config;
 mod game;
+mod harness;
 mod input;
 mod randomizer;
 mod resources;
 mod tetromino;
-mod versus; 
-mod harness; 
+mod versus;
 use clap::Parser;
 use game::Game;
 use resources::Resources;
@@ -30,7 +30,7 @@ struct Args {
 
     /*
     #[arg(long, num_args = 4, value_names = ["BOT1", "TRACE1", "BOT2", "TRACE2"])]
-    trace_bot_run: Option<Vec<String>>, */ 
+    trace_bot_run: Option<Vec<String>>, */
     #[arg(long)]
     trace_bot_run: bool,
     #[arg(long)]
@@ -43,7 +43,6 @@ struct Args {
     o2: Option<PathBuf>,
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-
     let args = Args::parse();
     //let res = Resources::load(&args.resources)?;
 
@@ -77,7 +76,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         print!("{}", game.serialize());
         //Ok(())
-    } else if !args.simulate_inputs_multi_player.is_empty() { // multi player
+    } else if !args.simulate_inputs_multi_player.is_empty() {
+        // multi player
         let files = &args.simulate_inputs_multi_player;
         if files.len() != 2 {
             return Err("--simulate-inputs-multi-player must be given exactly twice".into());
@@ -85,11 +85,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let p1 = input::parse(&std::fs::read_to_string(&files[0])?)?;
         let p2 = input::parse(&std::fs::read_to_string(&files[1])?)?;
         print!("{}", versus::simulate_multi(&res, &[p1, p2]));
-    
     }
     Ok(())
     //let text = std::fs::read_to_string(&args.simulate_inputs_single_player)?;
     //let actions = input::parse(&text)?;
     //let multi_text = std::fs::read_to_string(&args.simulate_inputs_multi_player)?;
-
 }

@@ -33,7 +33,7 @@ impl Board {
         for (x, y) in cells {
             if x < 0 || x >= WIDTH as i32 || y < 0 || y >= (HEIGHT + 2) as i32 {
                 return true;
-            } 
+            }
             /*
             if y >= (HEIGHT + 2) as i32 {
                 continue;
@@ -86,7 +86,7 @@ impl Board {
         result
     }
 
-    // BOT FUNCTIONS 
+    // BOT FUNCTIONS
     pub fn from_board_state(bs: &BoardState) -> Self {
         let mut b = Board::new();
         for y in 0..HEIGHT {
@@ -115,7 +115,8 @@ impl Board {
         let mut holes = 0;
         for x in 0..WIDTH {
             for y in 0..h[x] as usize {
-                if !self.grid[y][x] { // empty space 
+                if !self.grid[y][x] {
+                    // empty space
                     holes += 1;
                 }
             }
@@ -129,7 +130,7 @@ impl Board {
             total_height: h.iter().sum(),
             max_height: *h.iter().max().unwrap(),
             holes: self.holes(),
-            bumpiness: h.windows(2).map(|w| (w[0] - w[1]).abs()).sum(), // summing diff between each column to get variation 
+            bumpiness: h.windows(2).map(|w| (w[0] - w[1]).abs()).sum(), // summing diff between each column to get variation
         }
     }
 
@@ -138,7 +139,10 @@ impl Board {
     }
 
     pub fn add_garbage(&mut self, rows: usize, hole: usize) -> bool {
-        let topped = rows > HEIGHT || self.grid[HEIGHT.saturating_sub(rows)..].iter().any(|r| r.iter().any(|&c| c));
+        let topped = rows > HEIGHT
+            || self.grid[HEIGHT.saturating_sub(rows)..]
+                .iter()
+                .any(|r| r.iter().any(|&c| c));
         for y in (0..HEIGHT + 2).rev() {
             self.grid[y] = if y >= rows {
                 self.grid[y - rows]

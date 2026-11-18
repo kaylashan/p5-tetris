@@ -1,4 +1,5 @@
 use std::collections::{HashSet, VecDeque};
+use std::path::Path;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TetrominoType {
@@ -55,6 +56,7 @@ type Pos = (i32, i32, usize);
 
 pub struct MyBot {
     plan: VecDeque<TetrisAction>,
+    game: crate::game::Game,
 }
 
 impl MyBot {
@@ -247,9 +249,7 @@ impl MyBot {
     }
 
     // Breadth-first search over reachable piece positions
-    fn search(&mut self, state: &BoardState) {
-        self.plan.clear();
-
+    fn search(state: &BoardState) -> VecDeque<TetrisAction> {
         let start: Pos = (
             state.tetromino_col as i32,
             state.tetromino_row as i32,
@@ -317,23 +317,35 @@ impl MyBot {
             );
         }
 
-        self.plan = best_plan.into();
+        best_plan.into()
     }
 }
 
 impl SinglePlayerBot for MyBot {
-    fn new() -> Self {
-        Self {
-            plan: VecDeque::new(),
-        }
+    fn new(config: &Path) -> Self {
+        let res =
+            crate::resources::Resources::load(config).expect("Failed to load Tetris resources");
+        let game = crate::game::Game::new(res);
+        let plan = Self::search(&game.board_state());
+
+        Self { plan, game }
     }
 
-    fn get_move(&mut self, state: &BoardState) -> TetrisAction {
-        if self.plan.is_empty() {
-            self.search(state);
-        }
+    fn get_move(&self) -> TetrisAction {
+        self.plan.front().copied().unwrap_or(TetrisAction::H)
+    }
 
-        self.plan.pop_front().unwrap_or(TetrisAction::H)
+    fn update_with(&mut self, action: TetrisAction) {
+        self.game.step(action.into());
+
+        if self.plan.front().copied() == Some(action) {
+            self.plan.pop_front();
+        } else {
+            self.plan.clear();
+        }
+        if !self.game.is_topped_out() && (self.game.locked_last_step() || self.plan.is_empty()) {
+            self.plan = Self::search(&self.game.board_state());
+        }
     }
 }
 
@@ -383,7 +395,7 @@ impl MultiPlayerBot for BadBot {
     fn get_move(&self) -> TetrisAction {
         TetrisAction::H
     }
-    
+
     fn update_with(&mut self, p_actions: &[TetrisAction]) {
         // doesn't update
     }
@@ -409,10 +421,12 @@ fn board_bits(b: &[[CellState; 10]; 20]) -> [u16; 20] {
 
 impl MultiPlayerBot for GoodBot {
     fn new(config: &Path) -> Self {
-        GoodBot { inner: MyBot::new(config), }
+        GoodBot {
+            inner: MyBot::new(config),
+        }
     }
 
-    // FIX 
+    // FIX
     fn get_move(&self) -> TetrisAction {
         /*
         let bits = board_bits(&p1_state.board);
@@ -421,8 +435,8 @@ impl MultiPlayerBot for GoodBot {
         }
         self.last_board = Some(bits);
 
-        self.inner.get_move(p1_state) */ 
-        self.inner.get_move() 
+        self.inner.get_move(p1_state) */
+        self.inner.get_move()
     }
 
     fn update_with(&mut self, p_actions: &[TetrisAction]) {
