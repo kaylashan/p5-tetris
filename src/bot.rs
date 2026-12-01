@@ -1,5 +1,6 @@
 use std::collections::{HashSet, VecDeque};
 use std::path::Path;
+use crate::versus::Versus;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TetrominoType {
@@ -402,8 +403,8 @@ impl MultiPlayerBot for BadBot {
 }
 
 pub struct GoodBot {
-    inner: MyBot,
-    //last_board: Option<[u16; 20]>,
+    versus: Versus,
+    plan: VecDeque<TetrisAction>,
 }
 
 /*
@@ -421,27 +422,24 @@ fn board_bits(b: &[[CellState; 10]; 20]) -> [u16; 20] {
 
 impl MultiPlayerBot for GoodBot {
     fn new(config: &Path) -> Self {
-        GoodBot {
-            inner: MyBot::new(config),
-        }
+        let res = crate::resources::Resources::load(config)
+            .expect("Failed to load Tetris resources");
+        let versus = Versus::new(&res);
+        let plan = MyBot::search(&versus.games[0].board_state());
+        GoodBot { versus, plan }
     }
 
-    // FIX
     fn get_move(&self) -> TetrisAction {
-        /*
-        let bits = board_bits(&p1_state.board);
-        if self.last_board.map_or(false, |b| b != bits) {
-            self.inner.plan.clear();
-        }
-        self.last_board = Some(bits);
-
-        self.inner.get_move(p1_state) */
-        self.inner.get_move()
+        self.plan.front().copied().unwrap_or(TetrisAction::H)
     }
 
     fn update_with(&mut self, p_actions: &[TetrisAction]) {
-        if let Some(&action) = p_actions.first() {
-            self.inner.update_with(action);
+        let me = p_actions.first().copied().unwrap_or(TetrisAction::E);
+        let opp = p_actions.get(1).copied().unwrap_or(TetrisAction::E);
+        self.versus.tick([me.into(), opp.into()]);
+
+        if !self.versus.games[0].is_topped_out() {
+            self.plan = MyBot::search(&self.versus.games[0].board_state());
         }
     }
 }

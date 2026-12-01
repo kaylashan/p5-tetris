@@ -61,7 +61,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         else {
             return Err("--trace-bot-run requires --p1, --o1, --p2 and --o2".into());
         };
-        let board = harness::trace_bot_run(&res, p1, o1, p2, o2)?;
+        //let board = harness::trace_bot_run(&res, p1, o1, p2, o2)?;
+        let board = harness::trace_bot_run(&res, &res_dir, p1, o1, p2, o2)?;
         print!("{board}");
     } else if let Some(path) = &args.simulate_inputs_single_player {
         let text = std::fs::read_to_string(path)?;
