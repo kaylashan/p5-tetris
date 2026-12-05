@@ -1,6 +1,7 @@
 use std::collections::{HashSet, VecDeque};
 use std::path::Path;
 use crate::versus::Versus;
+use std::cell::{Cell, RefCell};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TetrominoType {
@@ -22,6 +23,15 @@ pub enum TetrisAction {
     D,
     H,
     E,
+}
+
+impl TetrisAction {
+    pub fn to_char(self) -> char {
+        match self {Self::C=>'C', Self::W=>'W', Self::L=>'L', Self::R=>'R', Self::D=>'D', Self::H=>'H', Self::E=>'E'}
+    }
+    pub fn from_char(c: char) -> Option<Self> {
+        Some(match c {'C'=>Self::C, 'W'=>Self::W, 'L'=>Self::L, 'R'=>Self::R, 'D'=>Self::D, 'H'=>Self::H, 'E'=>Self::E, _=> return None})
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -366,6 +376,13 @@ impl From<TetrisAction> for crate::input::Action {
     }
 }
 
+// DOUBLE CHECK THIS 
+pub fn seed_bytes(seed: u64) -> [u8; 16] {
+    let mut s = [0u8; 16];
+    s[..8].copy_from_slice(&seed.to_le_bytes());
+    s
+}
+
 pub struct GarbageLine {
     pub num_rows_to_create: usize,
     pub ticks_till_applied: usize,
@@ -383,6 +400,13 @@ pub trait MultiPlayerBot {
     /// `p_actions[i]` is the action taken by player `i`. This should be called
     /// every frame.
     fn update_with(&mut self, p_actions: &[TetrisAction]);
+
+    // adding for p6 
+    fn new_for_game(config: &Path, _player: usize, seed: u64) -> Self 
+        where Self:Sized 
+    {
+        Self::new(config)
+    }
 }
 
 pub struct BadBot;
@@ -402,12 +426,13 @@ impl MultiPlayerBot for BadBot {
     }
 }
 
+/*
 pub struct GoodBot {
     versus: Versus,
     plan: VecDeque<TetrisAction>,
 }
 
-/*
+
 fn board_bits(b: &[[CellState; 10]; 20]) -> [u16; 20] {
     let mut rows = [0u16; 20];
     for y in 0..20 {
@@ -418,7 +443,7 @@ fn board_bits(b: &[[CellState; 10]; 20]) -> [u16; 20] {
         }
     }
     rows
-} */
+} 
 
 impl MultiPlayerBot for GoodBot {
     fn new(config: &Path) -> Self {
@@ -427,6 +452,10 @@ impl MultiPlayerBot for GoodBot {
         let versus = Versus::new(&res);
         let plan = MyBot::search(&versus.games[0].board_state());
         GoodBot { versus, plan }
+    }
+
+    fn new_for_game(config: &Path, _player: usize, _seed: u64) -> Self where Self: Sized {
+        Self::new(config)
     }
 
     fn get_move(&self) -> TetrisAction {
@@ -441,5 +470,48 @@ impl MultiPlayerBot for GoodBot {
         if !self.versus.games[0].is_topped_out() {
             self.plan = MyBot::search(&self.versus.games[0].board_state());
         }
+    }
+}
+
+*/
+
+pub struct GoodBot {
+    versus: Versus,
+    plan: RefCell<VecDeque<TetrisAction>>,
+    dirty: Cell<bool>,
+}
+
+impl MultiPlayerBot for GoodBot {
+    fn new(config: &Path) -> Self {
+        let res = crate::resources::Resources::load(config).expect("Failed to load Tetris resources");
+        Self::from_res(res)
+    }
+
+    fn new_for_game(config: &Path, _player: usize, seed: u64) -> Self {
+        let mut res = crate::resources::Resources::load(config).expect("Failed to load Tetris resources");
+        res.config.random_seed = seed_bytes(seed);
+        Self::from_res(res)
+    }
+
+    fn get_move(&self) -> TetrisAction {
+        if self.dirty.replace(false) && !self.versus.games[0].is_topped_out() {
+            *self.plan.borrow_mut() = MyBot::search(&self.versus.games[0].board_state());
+        }
+        self.plan.borrow().front().copied().unwrap_or(TetrisAction::H)
+    }
+
+    fn update_with(&mut self, p_actions: &[TetrisAction]) {
+        let me = p_actions.first().copied().unwrap_or(TetrisAction::E);
+        let opp = p_actions.get(1).copied().unwrap_or(TetrisAction::E);
+        self.versus.tick([me.into(), opp.into()]);
+        self.dirty.set(true);
+    }
+}
+
+impl GoodBot {
+    fn from_res(res: crate::resources::Resources) -> Self {
+        let versus = Versus::new(&res);
+        let plan = MyBot::search(&versus.games[0].board_state());
+        GoodBot{versus, plan: RefCell::new(plan), dirty: Cell::new(false)}
     }
 }

@@ -7,3 +7,4 @@ pub mod randomizer;
 pub mod resources;
 pub mod tetromino;
 pub mod versus;
+pub mod client; 
