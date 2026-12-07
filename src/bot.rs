@@ -376,11 +376,17 @@ impl From<TetrisAction> for crate::input::Action {
     }
 }
 
-// DOUBLE CHECK THIS 
-pub fn seed_bytes(seed: u64) -> [u8; 16] {
-    let mut s = [0u8; 16];
-    s[..8].copy_from_slice(&seed.to_le_bytes());
-    s
+pub fn seed_bytes(mut state: u64) -> [u8; 16] {
+    const MUL: u64 = 6364136223846793005;
+    const INC: u64 = 11634580027462260723;
+    let mut seed = [0u8; 16];
+    for chunk in seed.chunks_exact_mut(4) {
+        state = state.wrapping_mul(MUL).wrapping_add(INC);
+        let xorshifted = (((state >> 18) ^ state) >> 27) as u32;
+        let rot = (state >> 59) as u32;
+        chunk.copy_from_slice(&xorshifted.rotate_right(rot).to_le_bytes());
+    }
+    seed
 }
 
 pub struct GarbageLine {

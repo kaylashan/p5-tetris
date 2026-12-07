@@ -17,6 +17,7 @@ fn bad(msg: impl Into<String>) -> io::Error {
 
 #[derive(Debug)]
 pub struct LeaderboardRow{ 
+    pub username: String,
     pub rank: u32, 
     pub elo: f64, 
     pub wins: u64, 
@@ -79,7 +80,7 @@ impl Client {
             let line = read_line(&mut self.reader)?;
             let mut it = line.split_whitespace();
             match it.next() {
-                Some("QUEUING") => continue,
+                Some("QUEUING") | Some("QUEUEING") => continue,
                 Some("GAME_START") => {
                     let player: usize = it.next().and_then(|s| s.parse().ok()).ok_or_else(|| bad(&line))?;
                     let seed: u64 = it.next().and_then(|s| s.parse().ok()).ok_or_else(|| bad(&line))?;
@@ -100,6 +101,20 @@ impl Client {
         let mut rows = Vec::with_capacity(n);
         for _ in 0..n {
             let line = read_line(&mut self.reader)?;
+
+            let toks: Vec<&str> = line.split_whitespace().collect();
+            if toks.len() < 6 { return Err(bad(format!("bad leaderboard row: {line}"))); }
+            let n = toks.len();
+            let p = |s: &str| s.parse::<f64>().map_err(|_| bad(format!("bad number in row: {line}")));
+            rows.push(LeaderboardRow {
+                rank: p(toks[0])? as u32,
+                username: toks[1..n - 4].join(" "),
+                elo: p(toks[n - 4])?,
+                wins: p(toks[n - 3])? as u64,
+                losses: p(toks[n - 2])? as u64,
+                draws: p(toks[n - 1])? as u64,
+            });
+            /*
             let t: Vec<&str> = line.split_whitespace().collect();
             if t.len() < 5 { return Err(bad(format!("bad leaderboard row: {line}"))); }
             let t = &t[t.len() - 5..];
@@ -107,7 +122,7 @@ impl Client {
             rows.push(LeaderboardRow {
                 rank: p(t[0])? as u32, elo: p(t[1])?,
                 wins: p(t[2])? as u64, losses: p(t[3])? as u64, draws: p(t[4])? as u64,
-            });
+            }); */
         }
         Ok(rows)
   }
