@@ -1,7 +1,7 @@
-use std::collections::{HashSet, VecDeque};
-use std::path::Path;
 use crate::versus::Versus;
 use std::cell::{Cell, RefCell};
+use std::collections::{HashSet, VecDeque};
+use std::path::Path;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TetrominoType {
@@ -27,10 +27,27 @@ pub enum TetrisAction {
 
 impl TetrisAction {
     pub fn to_char(self) -> char {
-        match self {Self::C=>'C', Self::W=>'W', Self::L=>'L', Self::R=>'R', Self::D=>'D', Self::H=>'H', Self::E=>'E'}
+        match self {
+            Self::C => 'C',
+            Self::W => 'W',
+            Self::L => 'L',
+            Self::R => 'R',
+            Self::D => 'D',
+            Self::H => 'H',
+            Self::E => 'E',
+        }
     }
     pub fn from_char(c: char) -> Option<Self> {
-        Some(match c {'C'=>Self::C, 'W'=>Self::W, 'L'=>Self::L, 'R'=>Self::R, 'D'=>Self::D, 'H'=>Self::H, 'E'=>Self::E, _=> return None})
+        Some(match c {
+            'C' => Self::C,
+            'W' => Self::W,
+            'L' => Self::L,
+            'R' => Self::R,
+            'D' => Self::D,
+            'H' => Self::H,
+            'E' => Self::E,
+            _ => return None,
+        })
     }
 }
 
@@ -407,9 +424,10 @@ pub trait MultiPlayerBot {
     /// every frame.
     fn update_with(&mut self, p_actions: &[TetrisAction]);
 
-    // adding for p6 
-    fn new_for_game(config: &Path, _player: usize, seed: u64) -> Self 
-        where Self:Sized 
+    // adding for p6
+    fn new_for_game(config: &Path, _player: usize, seed: u64) -> Self
+    where
+        Self: Sized,
     {
         Self::new(config)
     }
@@ -449,7 +467,7 @@ fn board_bits(b: &[[CellState; 10]; 20]) -> [u16; 20] {
         }
     }
     rows
-} 
+}
 
 impl MultiPlayerBot for GoodBot {
     fn new(config: &Path) -> Self {
@@ -489,12 +507,14 @@ pub struct GoodBot {
 
 impl MultiPlayerBot for GoodBot {
     fn new(config: &Path) -> Self {
-        let res = crate::resources::Resources::load(config).expect("Failed to load Tetris resources");
+        let res =
+            crate::resources::Resources::load(config).expect("Failed to load Tetris resources");
         Self::from_res(res)
     }
 
     fn new_for_game(config: &Path, _player: usize, seed: u64) -> Self {
-        let mut res = crate::resources::Resources::load(config).expect("Failed to load Tetris resources");
+        let mut res =
+            crate::resources::Resources::load(config).expect("Failed to load Tetris resources");
         res.config.random_seed = seed_bytes(seed);
         Self::from_res(res)
     }
@@ -503,7 +523,11 @@ impl MultiPlayerBot for GoodBot {
         if self.dirty.replace(false) && !self.versus.games[0].is_topped_out() {
             *self.plan.borrow_mut() = MyBot::search(&self.versus.games[0].board_state());
         }
-        self.plan.borrow().front().copied().unwrap_or(TetrisAction::H)
+        self.plan
+            .borrow()
+            .front()
+            .copied()
+            .unwrap_or(TetrisAction::H)
     }
 
     fn update_with(&mut self, p_actions: &[TetrisAction]) {
@@ -518,6 +542,10 @@ impl GoodBot {
     fn from_res(res: crate::resources::Resources) -> Self {
         let versus = Versus::new(&res);
         let plan = MyBot::search(&versus.games[0].board_state());
-        GoodBot{versus, plan: RefCell::new(plan), dirty: Cell::new(false)}
+        GoodBot {
+            versus,
+            plan: RefCell::new(plan),
+            dirty: Cell::new(false),
+        }
     }
 }

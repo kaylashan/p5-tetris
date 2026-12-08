@@ -1,11 +1,10 @@
 use std::path::Path;
 use std::time::Instant;
 
-use crate::bot::{BadBot, GoodBot, MultiPlayerBot, TetrisAction}; 
+use crate::bot::{BadBot, GoodBot, MultiPlayerBot, TetrisAction};
 use crate::input::Action;
 use crate::resources::Resources;
 use crate::versus::Versus;
-
 
 const MAX_FRAMES: usize = 200_000;
 
@@ -49,12 +48,11 @@ fn action_char(a: TetrisAction) -> char {
 
 pub struct MatchResult {
     pub board: String,
-    pub traces: [String; 2], 
+    pub traces: [String; 2],
     pub topped: [bool; 2],
     pub frames: usize,
-    pub max_frame_secs: f64, 
+    pub max_frame_secs: f64,
 }
-
 
 pub fn run_match(res: &Resources, mut bots: [Box<dyn DynBot>; 2]) -> MatchResult {
     let mut v = Versus::new(res);
@@ -172,7 +170,10 @@ mod tests {
     fn good_bot_beats_bad_bot_and_replays() {
         let res = res();
         let d = dir();
-        let bots = [make_bot("good-bot", &d).unwrap(), make_bot("bad-bot", &d).unwrap()];
+        let bots = [
+            make_bot("good-bot", &d).unwrap(),
+            make_bot("bad-bot", &d).unwrap(),
+        ];
         let r = run_match(&res, bots);
         assert!(!r.topped[0], "good-bot topped out");
         assert!(r.topped[1], "bad-bot never topped out");
@@ -183,11 +184,13 @@ mod tests {
     fn every_listed_bot_exists() {
         let d = dir();
         for name in BOT_NAMES {
-            assert!(make_bot(name, &d).is_some(), "{name} is listed but not registered");
+            assert!(
+                make_bot(name, &d).is_some(),
+                "{name} is listed but not registered"
+            );
         }
     }
 }
-
 
 /*
 
