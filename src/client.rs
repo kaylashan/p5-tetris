@@ -16,20 +16,12 @@ fn bad(msg: impl Into<String>) -> io::Error {
 }
 
 #[derive(Debug)]
-<<<<<<< HEAD
 pub struct LeaderboardRow{ 
     pub username: String,
     pub rank: u32, 
     pub elo: f64, 
     pub wins: u64, 
     pub losses: u64, 
-=======
-pub struct LeaderboardRow {
-    pub rank: u32,
-    pub elo: f64,
-    pub wins: u64,
-    pub losses: u64,
->>>>>>> ec50c50 (Implement  initial multithreaded server)
     pub draws: u64,
 }
 
@@ -167,18 +159,9 @@ impl Client {
             // });
             let offset = if t.len() == 6 { 1 } else { 0 };
             rows.push(LeaderboardRow {
-<<<<<<< HEAD
                 rank: p(t[0])? as u32, elo: p(t[1])?,
                 wins: p(t[2])? as u64, losses: p(t[3])? as u64, draws: p(t[4])? as u64,
             }); */
-=======
-                rank: p(t[0])? as u32,
-                elo: p(t[1 + offset])?,
-                wins: p(t[2 + offset])? as u64,
-                losses: p(t[3 + offset])? as u64,
-                draws: p(t[4 + offset])? as u64,
-            });
->>>>>>> ec50c50 (Implement  initial multithreaded server)
         }
         Ok(rows)
     }
