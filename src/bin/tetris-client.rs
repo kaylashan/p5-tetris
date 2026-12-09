@@ -42,18 +42,19 @@ fn main() -> std::io::Result<()> {
             let rows = Client::connect(&args.server)?.leaderboard()?;
             println!("LEADERBOARD {}", rows.len());
             for r in rows {
-                println!("{} {} {} {} {}", r.rank, r.elo, r.wins, r.losses, r.draws);
+                println!(
+                    "{} {} {} {} {} {}",
+                    r.rank, r.username, r.elo, r.wins, r.losses, r.draws
+                );
             }
         }
-        Cmd::Matchmake {
-            username,
-            resources,
-        } => {
+        Cmd::Matchmake { username, resources } => {
             let mut client = Client::connect(&args.server)?.with_username(&username);
             let game = client.matchmake()?;
             eprintln!("game start: player {} seed {}", game.player, game.seed);
-            let result = game
-                .play(|player, seed| GoodBot::new_for_game(Path::new(&resources), player, seed))?;
+            let result = game.play(|player, seed| {
+                GoodBot::new_for_game(Path::new(&resources), player, seed)
+            })?;
             println!("{result:?}");
         }
     }
