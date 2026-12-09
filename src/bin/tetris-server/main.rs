@@ -1,6 +1,7 @@
 mod multi_process;
 mod common;
 mod threads;
+mod async_process; 
 
 use clap::Parser;
 use common::{Config, Mode};
@@ -23,6 +24,7 @@ fn main() -> std::io::Result<()> {
 
     match config.mode {
         Mode::MultiProcess => multi_process::run(config),
-        _ => Err(std::io::Error::other("only multi-process is set up so far")),
+        Mode::Async => async_process::run(config), 
+        _ => Err(std::io::Error::other("not set up")),
     }
 }
