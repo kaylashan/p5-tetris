@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use p5_tetris::input::{Action, parse};
 use p5_tetris::resources::Resources;
 use p5_tetris::versus::Versus;
+use super::common::Config;
 
 // Bot statistics
 #[derive(Clone, Debug)]
@@ -509,11 +510,52 @@ fn handle_client(
 }
 
 // Main server
-fn main() -> io::Result<()> {
-    let resources =
-        Arc::new(Resources::load(Path::new("resources")).expect("Failed to load resources"));
+// fn main() -> io::Result<()> {
+//     let resources =
+//         Arc::new(Resources::load(Path::new("resources")).expect("Failed to load resources"));
 
-    let listener = TcpListener::bind("0.0.0.0:8080")?;
+//     let listener = TcpListener::bind("0.0.0.0:8080")?;
+
+//     let state = Arc::new(Mutex::new(ServerState {
+//         bots: HashMap::new(),
+//         queue: VecDeque::new(),
+//         busy: HashSet::new(),
+//         next_game_id: 0,
+//     }));
+
+//     println!("Server listening on port 8080");
+
+//     for stream in listener.incoming() {
+//         match stream {
+//             Ok(stream) => {
+//                 let state = Arc::clone(&state);
+//                 let resources = Arc::clone(&resources);
+
+//                 thread::spawn(move || {
+//                     if let Err(e) = handle_client(stream, state, resources) {
+//                         eprintln!("Client error: {e}");
+//                     }
+//                 });
+//             }
+
+//             Err(e) => {
+//                 eprintln!("Connection error: {e}");
+//             }
+//         }
+//     }
+
+//     Ok(())
+// }
+
+pub fn run(config: Config) -> io::Result<()> {
+    let resources = Arc::new(
+        Resources::load(&config.resources)
+            .expect("Failed to load resources"),
+    );
+
+    let listener = TcpListener::bind(
+        ("0.0.0.0", config.port)
+    )?;
 
     let state = Arc::new(Mutex::new(ServerState {
         bots: HashMap::new(),
@@ -522,7 +564,7 @@ fn main() -> io::Result<()> {
         next_game_id: 0,
     }));
 
-    println!("Server listening on port 8080");
+    println!("Threaded server listening on port {}", config.port);
 
     for stream in listener.incoming() {
         match stream {
@@ -531,7 +573,9 @@ fn main() -> io::Result<()> {
                 let resources = Arc::clone(&resources);
 
                 thread::spawn(move || {
-                    if let Err(e) = handle_client(stream, state, resources) {
+                    if let Err(e) =
+                        handle_client(stream, state, resources)
+                    {
                         eprintln!("Client error: {e}");
                     }
                 });

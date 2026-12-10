@@ -22,9 +22,14 @@ fn main() -> std::io::Result<()> {
         std::fs::create_dir_all(dir)?;
     }
 
+    // match config.mode {
+    //     Mode::MultiProcess => multi_process::run(config),
+    //     Mode::Async => async_process::run(config), 
+    //     _ => Err(std::io::Error::other("not set up")),
+    // }
     match config.mode {
-        Mode::MultiProcess => multi_process::run(config),
-        Mode::Async => async_process::run(config), 
-        _ => Err(std::io::Error::other("not set up")),
+    Mode::MultiProcess => multi_process::run(config),
+    Mode::Async => async_process::run(config),
+    Mode::Threads => threads::run(config),
     }
 }
