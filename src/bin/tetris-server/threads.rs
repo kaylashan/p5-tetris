@@ -2,16 +2,14 @@ use p5_tetris::bot::seed_bytes;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
-use std::path::Path;
 use std::sync::mpsc::{self, Sender, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
-
 use p5_tetris::input::{Action, parse};
 use p5_tetris::resources::Resources;
 use p5_tetris::versus::Versus;
-use super::common::Config;
+use super::common::{Config, GameLog, TICK, run_id};
 
 // Bot statistics
 #[derive(Clone, Debug)]
@@ -83,9 +81,7 @@ fn update_ratings(state: &SharedState, players: &[String; 2], winner: Option<usi
     let elo1 = shared.bots[&players[1]].elo;
 
     let expected0 = 1.0 / (1.0 + 10.0_f64.powf((elo1 - elo0) / 400.0));
-
     let expected1 = 1.0 - expected0;
-
     let scores = match winner {
         Some(0) => [1.0, 0.0],
         Some(1) => [0.0, 1.0],
@@ -113,25 +109,25 @@ fn update_ratings(state: &SharedState, players: &[String; 2], winner: Option<usi
 fn run_game(
     res: &Resources,
     inputs: SharedInputs,
-    max_game_ticks: usize,
+    config: &Config,
     senders: [SyncSender<String>; 2],
     state: SharedState,
     players: [String; 2],
     seed: u64,
+    server_run_id: &str,
 ) {
     let mut game_res = res.clone();
     game_res.config.random_seed = seed_bytes(seed);
     let mut versus = Versus::new(&game_res);
-    let tick_duration = Duration::from_secs_f64(1.0 / 60.0);
-
+    let mut log = GameLog::new(config.max_game_ticks);
     let start = Instant::now();
-
     let mut winner: Option<usize> = None;
 
-    for tick in 0..max_game_ticks {
-        let deadline = start + tick_duration * (tick as u32 + 1);
+    for tick in 0..config.max_game_ticks {
+        let deadline = start + TICK * (tick as u32 + 1);
 
         thread::sleep(deadline.saturating_duration_since(Instant::now()));
+        log.woke(start.elapsed());
 
         let (actions, disconnected) = {
             let mut shared = inputs.lock().unwrap();
@@ -161,12 +157,11 @@ fn run_game(
 
         // Advance both Tetris games by one tick.
         versus.tick(actions);
+        log.applied(actions);
 
         // Send the actual applied actions to both players.
         let frame = format!("FRAME {} {:?} {:?}\n", tick, actions[0], actions[1]);
-
         let mut failed = [false, false];
-
         for i in 0..2 {
             if senders[i].try_send(frame.clone()).is_err() {
                 failed[i] = true;
@@ -209,6 +204,9 @@ fn run_game(
         }
     }
 
+    let game_id = format!("{}-{}", server_run_id, seed);
+    log.write(&game_id, config.trace_dir.as_deref(), config.tick_stats.as_deref());
+
     // Update leaderboard and release busy players.
     update_ratings(&state, &players, winner);
 
@@ -242,7 +240,7 @@ fn play_game(
         frames,
     } = game;
 
-    // Send GAME_START before sending any FRAME messages.
+    // Send GAME_START 
     if let Err(e) = stream.write_all(format!("GAME_START {} {}\n", player_id, seed).as_bytes()) {
         inputs.lock().unwrap().disconnected[player_id] = true;
         return Err(e);
@@ -253,13 +251,10 @@ fn play_game(
     // Separate thread for incoming INPUT messages.
     let input_thread = thread::spawn(move || {
         let mut line = String::new();
-
         loop {
             line.clear();
-
             match reader.read_line(&mut line) {
                 Ok(0) => break,
-
                 Ok(_) => {
                     let parts: Vec<&str> = line.split_whitespace().collect();
 
@@ -284,10 +279,8 @@ fn play_game(
     // Outgoing FRAME messages are handled independently.
     let result = (|| -> io::Result<()> {
         stream.set_write_timeout(Some(Duration::from_secs(1)))?;
-
         for frame in frames {
             stream.write_all(frame.as_bytes())?;
-
             if frame.starts_with("GAMEOVER") {
                 break;
             }
@@ -313,26 +306,21 @@ fn handle_client(
     mut stream: TcpStream,
     state: SharedState,
     resources: Arc<Resources>,
+    config: Arc<Config>,
+    server_run_id: Arc<String>,
 ) -> io::Result<()> {
     stream.set_nodelay(true)?;
-
     let mut reader = BufReader::new(stream.try_clone()?);
-
     let mut line = String::new();
 
     loop {
         line.clear();
-
         if reader.read_line(&mut line)? == 0 {
             break;
         }
-
         let parts: Vec<&str> = line.split_whitespace().collect();
-
         let response = match parts.as_slice() {
-            // ------------------------------------------------
-            // REGISTER
-            // ------------------------------------------------
+
             ["REGISTER", username] => {
                 let mut shared = state.lock().unwrap();
 
@@ -359,13 +347,9 @@ fn handle_client(
 
             ["LEADERBOARD"] => {
                 let shared = state.lock().unwrap();
-
                 let mut bots: Vec<_> = shared.bots.iter().collect();
-
                 bots.sort_by(|a, b| b.1.elo.total_cmp(&a.1.elo).then_with(|| a.0.cmp(b.0)));
-
                 let mut response = format!("LEADERBOARD {}\n", bots.len());
-
                 for (i, (name, stats)) in bots.iter().enumerate() {
                     response.push_str(&format!(
                         "{} {} {:.0} {} {} {}\n",
@@ -383,22 +367,17 @@ fn handle_client(
 
             ["MATCHMAKE", username] => {
                 let username = username.to_string();
-
                 let (tx, rx) = mpsc::channel();
-
                 let accepted = {
                     let mut shared = state.lock().unwrap();
-
                     if !shared.bots.contains_key(&username) || shared.busy.contains(&username) {
                         false
                     } else {
                         shared.busy.insert(username.clone());
-
                         shared.queue.push_back(WaitingPlayer {
                             username: username.clone(),
                             sender: tx,
                         });
-
                         true
                     }
                 };
@@ -409,25 +388,19 @@ fn handle_client(
                     // Notify this player that they are waiting.
                     if let Err(e) = stream.write_all(b"QUEUING\n") {
                         let mut shared = state.lock().unwrap();
-
                         shared.queue.retain(|p| p.username != username);
-
                         shared.busy.remove(&username);
-
                         return Err(e);
                     }
 
                     // Check whether two players are available.
                     let matched = {
                         let mut shared = state.lock().unwrap();
-
                         if shared.queue.len() >= 2 {
                             let p0 = shared.queue.pop_front().unwrap();
                             let p1 = shared.queue.pop_front().unwrap();
-
                             let seed = shared.next_game_id;
                             shared.next_game_id += 1;
-
                             Some((p0, p1, seed))
                         } else {
                             None
@@ -436,16 +409,11 @@ fn handle_client(
 
                     if let Some((p0, p1, seed)) = matched {
                         println!("Matched {} against {}", p0.username, p1.username);
-
                         let players = [p0.username.clone(), p1.username.clone()];
-
                         let inputs = Arc::new(Mutex::new(GameInputs::new()));
-
                         // Bounded frame channels.
                         let (frame_tx0, frame_rx0) = mpsc::sync_channel(120);
-
                         let (frame_tx1, frame_rx1) = mpsc::sync_channel(120);
-
                         if p0
                             .sender
                             .send(GameAssignment {
@@ -471,20 +439,22 @@ fn handle_client(
                         {
                             inputs.lock().unwrap().disconnected[1] = true;
                         }
-
                         let game_resources = Arc::clone(&resources);
                         let game_state = Arc::clone(&state);
+                        let game_config = Arc::clone(&config);
+                        let game_run_id = Arc::clone(&server_run_id);
 
                         // Launch one simulation thread per game.
                         thread::spawn(move || {
                             run_game(
                                 &game_resources,
                                 inputs,
-                                18000,
+                                &game_config,
                                 [frame_tx0, frame_tx1],
                                 game_state,
                                 players,
                                 seed,
+                                game_run_id.as_str(),
                             );
                         });
                     }
@@ -494,7 +464,6 @@ fn handle_client(
                         Ok(game) => {
                             return play_game(stream, reader, game);
                         }
-
                         Err(_) => "ERR\n".to_string(),
                     }
                 }
@@ -510,43 +479,6 @@ fn handle_client(
 }
 
 // Main server
-// fn main() -> io::Result<()> {
-//     let resources =
-//         Arc::new(Resources::load(Path::new("resources")).expect("Failed to load resources"));
-
-//     let listener = TcpListener::bind("0.0.0.0:8080")?;
-
-//     let state = Arc::new(Mutex::new(ServerState {
-//         bots: HashMap::new(),
-//         queue: VecDeque::new(),
-//         busy: HashSet::new(),
-//         next_game_id: 0,
-//     }));
-
-//     println!("Server listening on port 8080");
-
-//     for stream in listener.incoming() {
-//         match stream {
-//             Ok(stream) => {
-//                 let state = Arc::clone(&state);
-//                 let resources = Arc::clone(&resources);
-
-//                 thread::spawn(move || {
-//                     if let Err(e) = handle_client(stream, state, resources) {
-//                         eprintln!("Client error: {e}");
-//                     }
-//                 });
-//             }
-
-//             Err(e) => {
-//                 eprintln!("Connection error: {e}");
-//             }
-//         }
-//     }
-
-//     Ok(())
-// }
-
 pub fn run(config: Config) -> io::Result<()> {
     let resources = Arc::new(
         Resources::load(&config.resources)
@@ -564,6 +496,8 @@ pub fn run(config: Config) -> io::Result<()> {
         next_game_id: 0,
     }));
 
+    let config = Arc::new(config);
+    let server_run_id = Arc::new(run_id());
     println!("Threaded server listening on port {}", config.port);
 
     for stream in listener.incoming() {
@@ -571,10 +505,12 @@ pub fn run(config: Config) -> io::Result<()> {
             Ok(stream) => {
                 let state = Arc::clone(&state);
                 let resources = Arc::clone(&resources);
+                let config = Arc::clone(&config);
+                let server_run_id = Arc::clone(&server_run_id);
 
                 thread::spawn(move || {
                     if let Err(e) =
-                        handle_client(stream, state, resources)
+                        handle_client(stream, state, resources, config, server_run_id)
                     {
                         eprintln!("Client error: {e}");
                     }
