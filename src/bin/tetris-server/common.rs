@@ -70,7 +70,6 @@ pub fn result_for(winner: Option<usize>, player: usize) -> &'static str {
 }
 
 // Leaderboard
-
 struct BotStats {
     elo: f64,
     wins: u64,
@@ -242,3 +241,48 @@ impl GameLog {
         }
     }
 }
+// Elo-based matchmaking
+
+pub fn elo_tolerance(wait: Duration) -> f64 {
+    let seconds = wait.as_secs_f64();
+
+    if seconds >= 30.0 {
+        f64::INFINITY
+    } else {
+        100.0 + 20.0 * seconds
+    }
+}
+
+pub fn match_quality(elo0: f64, elo1: f64) -> f64 {
+    let p = 1.0 / (1.0 + 10.0_f64.powf((elo1 - elo0) / 400.0));
+    4.0 * p * (1.0 - p)
+}
+
+pub fn choose_match(
+    players: &[(f64, Duration)],
+) -> Option<(usize, usize)> {
+    for i in 0..players.len() {
+        let mut best = None;
+        let mut best_gap = f64::INFINITY;
+
+        for j in (i + 1)..players.len() {
+            let (elo0, wait0) = players[i];
+            let (elo1, wait1) = players[j];
+
+            let gap = (elo0 - elo1).abs();
+            let tolerance = elo_tolerance(wait0.max(wait1));
+
+            if gap <= tolerance && gap < best_gap {
+                best = Some(j);
+                best_gap = gap;
+            }
+        }
+
+        if let Some(j) = best {
+            return Some((i, j));
+        }
+    }
+
+    None
+}
+

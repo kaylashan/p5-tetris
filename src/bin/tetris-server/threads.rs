@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use p5_tetris::input::{Action, parse};
 use p5_tetris::resources::Resources;
 use p5_tetris::versus::Versus;
-use super::common::{Config, GameLog, TICK, run_id};
+use super::common::{Config, GameLog, TICK, run_id, choose_match, match_quality};
 
 // Bot statistics
 #[derive(Clone, Debug)]
@@ -24,6 +24,7 @@ struct BotStats {
 struct WaitingPlayer {
     username: String,
     sender: Sender<GameAssignment>,
+    queued_at: Instant,
 }
 
 struct GameAssignment {
@@ -135,7 +136,7 @@ fn run_game(
             (shared.take_actions(), shared.disconnected)
         };
 
-        // Check whether either player disconnected.
+        // Check whether either player disconnected
         match disconnected {
             [true, true] => {
                 winner = None;
@@ -155,11 +156,11 @@ fn run_game(
             [false, false] => {}
         }
 
-        // Advance both Tetris games by one tick.
+        // Advance both Tetris games by one tick
         versus.tick(actions);
         log.applied(actions);
 
-        // Send the actual applied actions to both players.
+        // Send the actual applied actions to both players
         let frame = format!("FRAME {} {:?} {:?}\n", tick, actions[0], actions[1]);
         let mut failed = [false, false];
         for i in 0..2 {
@@ -248,7 +249,7 @@ fn play_game(
 
     let reader_inputs = Arc::clone(&inputs);
 
-    // Separate thread for incoming INPUT messages.
+    // Separate thread for incoming input
     let input_thread = thread::spawn(move || {
         let mut line = String::new();
         loop {
@@ -276,7 +277,7 @@ fn play_game(
         reader_inputs.lock().unwrap().disconnected[player_id] = true;
     });
 
-    // Outgoing FRAME messages are handled independently.
+    // Outgoing FRAME messages independent
     let result = (|| -> io::Result<()> {
         stream.set_write_timeout(Some(Duration::from_secs(1)))?;
         for frame in frames {
@@ -301,7 +302,7 @@ fn play_game(
     result
 }
 
-// Handle incoming client commands
+// Handle incoming commands
 fn handle_client(
     mut stream: TcpStream,
     state: SharedState,
@@ -370,14 +371,18 @@ fn handle_client(
                 let (tx, rx) = mpsc::channel();
                 let accepted = {
                     let mut shared = state.lock().unwrap();
+
                     if !shared.bots.contains_key(&username) || shared.busy.contains(&username) {
                         false
                     } else {
                         shared.busy.insert(username.clone());
+
                         shared.queue.push_back(WaitingPlayer {
                             username: username.clone(),
                             sender: tx,
+                            queued_at: Instant::now(),
                         });
+
                         true
                     }
                 };
@@ -388,19 +393,48 @@ fn handle_client(
                     // Notify this player that they are waiting.
                     if let Err(e) = stream.write_all(b"QUEUING\n") {
                         let mut shared = state.lock().unwrap();
+
                         shared.queue.retain(|p| p.username != username);
+
                         shared.busy.remove(&username);
+
                         return Err(e);
                     }
 
-                    // Check whether two players are available.
+                    // Check whether two players are free
+                    loop {
                     let matched = {
                         let mut shared = state.lock().unwrap();
-                        if shared.queue.len() >= 2 {
-                            let p0 = shared.queue.pop_front().unwrap();
-                            let p1 = shared.queue.pop_front().unwrap();
+
+                        let candidates: Vec<(f64, Duration)> = shared.queue.iter()
+                            .map(|p| (
+                                shared.bots[&p.username].elo,
+                                p.queued_at.elapsed()
+                            ))
+                            .collect();
+
+                        if let Some((i, j)) = choose_match(&candidates) {
+                            let p1 = shared.queue.remove(j).unwrap();
+                            let p0 = shared.queue.remove(i).unwrap();
+
+                            let elo0 = shared.bots[&p0.username].elo;
+                            let elo1 = shared.bots[&p1.username].elo;
+
+                            println!(
+                                "MATCH_STATS {} {} {} {:.3} {:.3} {:.2} {:.2} {:.4}",
+                                shared.next_game_id,
+                                p0.username,
+                                p1.username,
+                                p0.queued_at.elapsed().as_secs_f64(),
+                                p1.queued_at.elapsed().as_secs_f64(),
+                                elo0,
+                                elo1,
+                                match_quality(elo0, elo1)
+                            );
+
                             let seed = shared.next_game_id;
                             shared.next_game_id += 1;
+
                             Some((p0, p1, seed))
                         } else {
                             None
@@ -409,11 +443,16 @@ fn handle_client(
 
                     if let Some((p0, p1, seed)) = matched {
                         println!("Matched {} against {}", p0.username, p1.username);
+
                         let players = [p0.username.clone(), p1.username.clone()];
+
                         let inputs = Arc::new(Mutex::new(GameInputs::new()));
+
                         // Bounded frame channels.
                         let (frame_tx0, frame_rx0) = mpsc::sync_channel(120);
+
                         let (frame_tx1, frame_rx1) = mpsc::sync_channel(120);
+
                         if p0
                             .sender
                             .send(GameAssignment {
@@ -439,6 +478,7 @@ fn handle_client(
                         {
                             inputs.lock().unwrap().disconnected[1] = true;
                         }
+
                         let game_resources = Arc::clone(&resources);
                         let game_state = Arc::clone(&state);
                         let game_config = Arc::clone(&config);
@@ -459,12 +499,18 @@ fn handle_client(
                         });
                     }
 
-                    // Wait for this player's game assignment.
-                    match rx.recv() {
+                    // Wait for this player's game assignment
+                    match rx.recv_timeout(Duration::from_millis(250)) {
                         Ok(game) => {
                             return play_game(stream, reader, game);
                         }
-                        Err(_) => "ERR\n".to_string(),
+                        Err(mpsc::RecvTimeoutError::Timeout) => {
+                            continue;
+                        }
+                        Err(mpsc::RecvTimeoutError::Disconnected) => {
+                            break "ERR\n".to_string();
+                        }
+                    }
                     }
                 }
             }
@@ -498,6 +544,7 @@ pub fn run(config: Config) -> io::Result<()> {
 
     let config = Arc::new(config);
     let server_run_id = Arc::new(run_id());
+
     println!("Threaded server listening on port {}", config.port);
 
     for stream in listener.incoming() {
