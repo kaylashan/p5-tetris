@@ -530,11 +530,27 @@ impl MultiPlayerBot for GoodBot {
             .unwrap_or(TetrisAction::H)
     }
 
+    /*
     fn update_with(&mut self, p_actions: &[TetrisAction]) {
         let me = p_actions.first().copied().unwrap_or(TetrisAction::E);
         let opp = p_actions.get(1).copied().unwrap_or(TetrisAction::E);
         self.versus.tick([me.into(), opp.into()]);
         self.dirty.set(true);
+    } */
+    fn update_with(&mut self, p_actions: &[TetrisAction]) {
+        let me = p_actions.first().copied().unwrap_or(TetrisAction::E);
+        let opp = p_actions.get(1).copied().unwrap_or(TetrisAction::E);
+        self.versus.tick([me.into(), opp.into()]);
+
+        let mut plan = self.plan.borrow_mut();
+        if plan.front().copied() == Some(me) {
+            plan.pop_front();
+        } else {
+            plan.clear(); // an E was applied, or the plan was wrong
+        }
+        if plan.is_empty() || self.versus.games[0].locked_last_step() {
+            self.dirty.set(true);
+        }
     }
 }
 
