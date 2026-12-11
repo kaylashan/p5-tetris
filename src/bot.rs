@@ -549,3 +549,23 @@ impl GoodBot {
         }
     }
 }
+
+pub struct WeakBot { inner: GoodBot, rng: Cell<u64> }
+
+impl MultiPlayerBot for WeakBot {
+    fn new(config: &Path) -> Self {
+        Self { inner: GoodBot::new(config), rng: Cell::new(0x9E37_79B9_7F4A_7C15) }
+    }
+    fn new_for_game(config: &Path, player: usize, seed: u64) -> Self {
+        let mix = (player as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        Self { inner: GoodBot::new_for_game(config, player, seed), rng: Cell::new((seed ^ mix) | 1) }
+    }
+    fn get_move(&self) -> TetrisAction {
+        let mut x = self.rng.get();
+        x ^= x << 13; x ^= x >> 7; x ^= x << 17;
+        self.rng.set(x);
+        if x % 100 < 25 { return TetrisAction::E; } // skips the search too
+        self.inner.get_move()
+    }
+    fn update_with(&mut self, p_actions: &[TetrisAction]) { self.inner.update_with(p_actions) }
+}
