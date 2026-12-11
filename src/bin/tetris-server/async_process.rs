@@ -25,6 +25,7 @@ const WRITE_TIMEOUT: Duration = Duration::from_secs(1);
 struct Waiting {
     name: String,
     tx: oneshot::Sender<Assignment>,
+    queued_at: Instant,
 }
 
 struct Assignment {
@@ -88,6 +89,29 @@ pub fn run(config: Config) -> io::Result<()> {
         .block_on(serve(config, resources, board))
 }
 
+fn pair_up(st: &mut State, state: &SharedState, shared: &Arc<Shared>) {
+    while st.queue.len() >= 2 {
+        let candidates: Vec<(f64, Duration)> = st
+            .queue
+            .iter()
+            .map(|w| (st.board.elo(&w.name).unwrap_or(1000.0), w.queued_at.elapsed()))
+            .collect();
+        let Some((i, j)) = common::choose_match(&candidates) else {
+            return;
+        };
+        let b = st.queue.remove(j).unwrap();
+        let a = st.queue.remove(i).unwrap();
+        common::log_match(
+            st.next_game,
+            [a.name.as_str(), b.name.as_str()],
+            [a.queued_at.elapsed(), b.queued_at.elapsed()],
+            [st.board.elo(&a.name).unwrap_or(1000.0), st.board.elo(&b.name).unwrap_or(1000.0)],
+        );
+        start_game(st, state, shared, [a, b]);
+    }
+}
+
+
 async fn serve(config: Config, resources: Resources, board: Leaderboard) -> io::Result<()> {
     let listener = TcpListener::bind(("0.0.0.0", config.port)).await?;
     let state = Arc::new(Mutex::new(State {
@@ -117,6 +141,17 @@ async fn serve(config: Config, resources: Resources, board: Leaderboard) -> io::
         tokio::runtime::Handle::current().metrics().num_workers()
     );
     let shared = Arc::new(Shared { config, resources, run_id: common::run_id() });
+
+    let (match_state, match_shared) = (Arc::clone(&state), Arc::clone(&shared));
+        tokio::spawn(async move {
+            loop {
+                sleep(Duration::from_millis(100)).await;
+                {
+                    let mut st = match_state.lock().unwrap();
+                    pair_up(&mut st, &match_state, &match_shared);
+                } // guard dropped before the next await
+            }
+        });
 
     loop {
         match listener.accept().await {
@@ -178,7 +213,7 @@ async fn handle(mut stream: TcpStream, state: SharedState, shared: Arc<Shared>) 
             ["LEADERBOARD"] => state.lock().unwrap().board.render(),
             ["MATCHMAKE", name] => {
                 let (tx, rx) = oneshot::channel();
-                if !enqueue(&state, &shared, name, tx) {
+                if !enqueue(&state, name, tx) {
                     "ERR\n".to_string()
                 } else {
                     return queue_and_play(&mut rd, &mut wr, &mut buf, rx, &state, name).await;
@@ -193,8 +228,8 @@ async fn handle(mut stream: TcpStream, state: SharedState, shared: Arc<Shared>) 
     Ok(())
 }
 
-// Adds the bot to the queue and pairs up everyone who can be paired
-// FIFO for now; replace for part 5 matchmaker
+// OLD, FIFO 
+/*
 fn enqueue(
     state: &SharedState,
     shared: &Arc<Shared>,
@@ -212,6 +247,16 @@ fn enqueue(
         let b = st.queue.pop_front().unwrap();
         start_game(&mut st, state, shared, [a, b]);
     }
+    true
+} */ 
+
+fn enqueue(state: &SharedState, name: &str, tx: oneshot::Sender<Assignment>) -> bool {
+    let mut st = state.lock().unwrap();
+    if !st.board.contains(name) || st.busy.contains(name) {
+        return false;
+    }
+    st.busy.insert(name.to_string());
+    st.queue.push_back(Waiting { name: name.to_string(), tx, queued_at: Instant::now() });
     true
 }
 
@@ -238,6 +283,7 @@ fn start_game(st: &mut State, state: &SharedState, shared: &Arc<Shared>, pair: [
         seed,
     ));
 }
+
 
 async fn queue_and_play(
     rd: &mut ReadHalf<'_>,
@@ -404,7 +450,7 @@ async fn run_game(
     let trace_dir = shared.config.trace_dir.clone();
     let stats_dir = shared.config.tick_stats.clone();
     let _ = tokio::task::spawn_blocking(move || {
-        log.write(&id, trace_dir.as_deref(), stats_dir.as_deref());
+        log.write(&id, seed, trace_dir.as_deref(), stats_dir.as_deref());
     })
     .await;
 

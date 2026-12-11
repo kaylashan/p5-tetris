@@ -161,7 +161,7 @@ impl Leaderboard {
         let mut out = format!("LEADERBOARD {}\n", bots.len());
         for (i, (name, s)) in bots.iter().enumerate() {
             out.push_str(&format!(
-                "{} {} {:.0} {} {} {}\n",
+                "{} {} {:.3} {} {} {}\n",
                 i + 1, name, s.elo, s.wins, s.losses, s.draws
             ));
         }
@@ -180,6 +180,9 @@ impl Leaderboard {
             ));
         }
         Some(out)
+    }
+    pub fn elo(&self, name: &str) -> Option<f64> {
+        self.bots.get(name).map(|b| b.elo)
     }
 }
 
@@ -215,10 +218,11 @@ impl GameLog {
         }
     }
 
-    pub fn write(&self, id: &str, trace_dir: Option<&Path>, stats_dir: Option<&Path>) {
+    pub fn write(&self, id: &str, seed: u64, trace_dir: Option<&Path>, stats_dir: Option<&Path>) {
         let file = format!("{id}.txt");
         if let Some(dir) = trace_dir {
-            let text = format!("{}\n{}\n", self.trace[0], self.trace[1]);
+            //let text = format!("{}\n{}\n", self.trace[0], self.trace[1]);
+            let text = format!("{seed}\n{}\n{}\n", self.trace[0], self.trace[1]);
             if let Err(e) = fs::write(dir.join(&file), text) {
                 eprintln!("failed to write trace: {e}");
             }
@@ -256,6 +260,15 @@ pub fn elo_tolerance(wait: Duration) -> f64 {
 pub fn match_quality(elo0: f64, elo1: f64) -> f64 {
     let p = 1.0 / (1.0 + 10.0_f64.powf((elo1 - elo0) / 400.0));
     4.0 * p * (1.0 - p)
+}
+
+pub fn log_match(game_id: u64, names: [&str; 2], waits: [Duration; 2], elos: [f64; 2]) {
+    println!(
+        "MATCH_STATS {} {} {} {:.3} {:.3} {:.2} {:.2} {:.4}",
+        game_id, names[0], names[1],
+        waits[0].as_secs_f64(), waits[1].as_secs_f64(),
+        elos[0], elos[1], match_quality(elos[0], elos[1])
+    );
 }
 
 pub fn choose_match(

@@ -93,7 +93,7 @@ impl Client {
             let line = read_line(&mut self.reader)?;
             let mut it = line.split_whitespace();
             match it.next() {
-                Some("QUEUING") | Some("QUEUEING") => continue,
+                Some("QUEUING") => continue,
                 Some("GAME_START") => {
                     let player: usize = it
                         .next()

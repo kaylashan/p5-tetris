@@ -206,7 +206,7 @@ fn run_game(
     }
 
     let game_id = format!("{}-{}", server_run_id, seed);
-    log.write(&game_id, config.trace_dir.as_deref(), config.tick_stats.as_deref());
+    log.write(&game_id, seed, config.trace_dir.as_deref(), config.tick_stats.as_deref());
 
     // Update leaderboard and release busy players.
     update_ratings(&state, &players, winner);
@@ -353,7 +353,7 @@ fn handle_client(
                 let mut response = format!("LEADERBOARD {}\n", bots.len());
                 for (i, (name, stats)) in bots.iter().enumerate() {
                     response.push_str(&format!(
-                        "{} {} {:.0} {} {} {}\n",
+                        "{} {} {:.3} {} {} {}\n",
                         i + 1,
                         name,
                         stats.elo,

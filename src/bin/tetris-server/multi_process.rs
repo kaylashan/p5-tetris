@@ -24,6 +24,9 @@ const LISTENER: Token = Token(0);
 const MAX_LINE: usize = 1024;
 const SAVE_EVERY: Duration = Duration::from_millis(500);
 
+const MATCH_EVERY: Duration = Duration::from_millis(100); 
+const MATCH_GAP: Duration = Duration::from_millis(20);
+
 // Parent
 
 struct Conn {
@@ -31,6 +34,7 @@ struct Conn {
     inbuf: Vec<u8>,
     out: Vec<u8>,
     queued_as: Option<String>,
+    queued_at: Instant,
 }
 
 impl Conn {
@@ -69,6 +73,7 @@ struct Server {
     next_token: usize,
     next_seed: u64,
     run_id: String,
+    last_match: Instant, 
 }
 
 pub fn run(config: Config) -> io::Result<()> {
@@ -89,6 +94,7 @@ pub fn run(config: Config) -> io::Result<()> {
         next_token: 1,
         next_seed: 0,
         run_id: common::run_id(),
+        last_match: Instant::now(), 
     };
     eprintln!("multi-process server listening on {addr}");
 
@@ -96,7 +102,7 @@ pub fn run(config: Config) -> io::Result<()> {
     let mut last_save = Instant::now();
 
     loop {
-        match server.poll.poll(&mut events, Some(SAVE_EVERY)) {
+        match server.poll.poll(&mut events, Some(MATCH_EVERY)) {
             Ok(()) => {}
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
             Err(e) => return Err(e),
@@ -154,7 +160,7 @@ impl Server {
                 eprintln!("register: {e}");
                 continue;
             }
-            let conn = Conn { stream, inbuf: Vec::new(), out: Vec::new(), queued_as: None };
+            let conn = Conn { stream, inbuf: Vec::new(), out: Vec::new(), queued_as: None, queued_at: Instant::now() };
             self.conns.insert(token, conn);
         }
     }
@@ -210,7 +216,8 @@ impl Server {
         }
     }
 
-    /// FIFO
+    /// FIFO -- old 
+    /*
     fn matchmake(&mut self) {
         loop {
             let mut ready = self
@@ -222,6 +229,45 @@ impl Server {
                 (Some(a), Some(b)) => [a, b],
                 _ => return,
             };
+            self.queue.retain(|t| !pair.contains(t));
+            self.start_game(pair);
+        }
+    } */
+
+    //NOT FIFO 
+    fn matchmake(&mut self) {
+        if self.queue.len() < 2 || self.last_match.elapsed() < MATCH_GAP {
+            return;
+        }
+        self.last_match = Instant::now();
+
+        // Only connections with nothing pending in `out` are eligible: the child must not
+        // interleave its bytes with an unflushed parent reply.
+        let mut eligible: Vec<Token> = self
+            .queue
+            .iter()
+            .copied()
+            .filter(|t| self.conns[t].out.is_empty())
+            .collect();
+        let mut candidates: Vec<(f64, Duration)> = eligible
+            .iter()
+            .map(|t| {
+                let c = &self.conns[t];
+                let elo = c.queued_as.as_deref().and_then(|n| self.board.elo(n)).unwrap_or(1000.0);
+                (elo, c.queued_at.elapsed())
+            })
+            .collect();
+
+        for _ in 0..16 {
+            // spawn cost is serialized in this process, so cap pairs per pass
+            let Some((i, j)) = common::choose_match(&candidates) else {
+                return;
+            };
+            let pair = [eligible[i], eligible[j]]; // i < j: player 0 is the longer-waiting bot, as in threads.rs
+            eligible.remove(j);
+            eligible.remove(i);
+            candidates.remove(j);
+            candidates.remove(i);
             self.queue.retain(|t| !pair.contains(t));
             self.start_game(pair);
         }
@@ -242,6 +288,9 @@ impl Server {
 
         match self.spawn_child(fds, seed, &game_id) {
             Ok((child, mut pipe)) => {
+                let elos = [0, 1].map(|i| self.board.elo(&players[i]).unwrap_or(1000.0));
+                let waits = [conns[0].queued_at.elapsed(), conns[1].queued_at.elapsed()];
+                common::log_match(seed, [players[0].as_str(), players[1].as_str()], waits, elos);
                 let token = self.token();
                 let watch = pipe.set_nonblocking(true).and_then(|()| {
                     self.poll
@@ -356,6 +405,7 @@ fn handle_line(
             busy.insert(name.to_string());
             queue.push_back(token);
             conn.queued_as = Some(name.to_string());
+            conn.queued_at = Instant::now();
             "QUEUING\n".to_string()
         }
         _ => "ERR\n".to_string(),
@@ -501,6 +551,7 @@ pub fn run_child(args: Vec<OsString>) -> io::Result<()> {
 
     log.write(
         &game_id.to_string_lossy(),
+        seed,
         dir(trace_dir).as_deref(),
         dir(stats_dir).as_deref(),
     );
